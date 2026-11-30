@@ -57,7 +57,7 @@
   "pdf.training.multipack": "Vì sản phẩm bán theo hộp, giỏ hàng của bạn gồm {{cart}} gel — {{extra}} gel thừa lý tưởng để luyện tập trước ngày thi đấu.",
   "pdf.training.prepTitle": "Cách sử dụng phần thừa để chuẩn bị:",
   "pdf.training.tip1": "Tập dùng gel trong các buổi chạy dài 3–4 tuần trước ngày thi đấu để luyện hệ tiêu hóa",
-  "pdf.training.tip2": "Tái hiện lịch bổ sung năng lượng ngày thi đấu khi luyện tập (cùng thời điểm, cùng sản phẩm)",
+  "pdf.training.tip2": "Tái hiện lịch nạp năng lượng ngày thi đấu khi luyện tập (cùng thời điểm, cùng sản phẩm)",
   "pdf.training.tip3": "Bắt đầu với 1 gel mỗi giờ, tăng dần đến tần suất mục tiêu",
   "pdf.training.tip4": "Không thử sản phẩm mới vào ngày thi đấu — luôn thử nghiệm trong luyện tập",
 
@@ -100,7 +100,7 @@
   "email.training.body_other": "Cuộc đua cần <strong>{{count}} gel</strong>. Vì bán theo hộp, giỏ hàng của bạn gồm <strong>{{cart}} gel</strong> &mdash; <strong>{{extra}}</strong> gel thừa lý tưởng để luyện tập trước ngày thi đấu.",
   "email.training.extrasTitle": "Cách sử dụng phần thừa",
   "email.training.tip1": "Tập dùng gel trong các buổi chạy dài 3&ndash;4 tuần trước ngày thi đấu để luyện hệ tiêu hóa",
-  "email.training.tip2": "Tái hiện lịch bổ sung năng lượng ngày thi đấu khi luyện tập (cùng thời điểm, cùng sản phẩm)",
+  "email.training.tip2": "Tái hiện lịch nạp năng lượng ngày thi đấu khi luyện tập (cùng thời điểm, cùng sản phẩm)",
   "email.training.tip3": "Bắt đầu với 1 gel mỗi giờ, tăng dần đến tần suất mục tiêu",
   "email.training.tip4": "Không thử sản phẩm mới vào ngày thi đấu — luôn thử nghiệm trong luyện tập",
   "email.cta": "Mua Theo Kế Hoạch &ndash; Giảm 10% &rarr;",
