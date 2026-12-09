@@ -26,6 +26,7 @@ import LanguageSwitcher from './LanguageSwitcher.jsx'
 import i18n from '../i18n.js'
 import { getRaceLabel, getEffortLabel, getConditionLabel, translateNote } from '../i18n-utils.js'
 import { formatAddonSummary } from '../engine/kit-calculator.js'
+import { getIntakeWindows } from '../engine/product-selector.js'
 import ShareModal from './ShareModal.jsx'
 import PlanLeftColumn from './PlanLeftColumn.jsx'
 import PlanRightColumn from './PlanRightColumn.jsx'
@@ -283,20 +284,69 @@ function buildDuringGroups(duringEvents, t, totalDurationMinutes, totalKm) {
   })
 }
 
+const isGelType = type => type === 'gel' || type === 'ultra_gel'
+
+/**
+ * Pick `count` new gel times inside the intake windows, each in the biggest
+ * gap left by the gels already planned (`taken`, all products). A gap at a
+ * window edge is filled at the edge; a gap between two gels at its midpoint.
+ */
+function placeExtraGels(taken, count, windows) {
+  const all = [...taken]
+  const added = []
+  for (let n = 0; n < count; n++) {
+    let best = null
+    for (const w of windows) {
+      const pts = all.filter(t => t >= w.start && t <= w.end).sort((a, b) => a - b)
+      // Equal gaps: prefer the one farthest from gels added in this call, so
+      // several extras spread over the race instead of bunching at the start.
+      const spread = t => added.length ? Math.min(...added.map(x => Math.abs(x - t))) : 0
+      const consider = (score, t) => {
+        if (!best || score > best.score + 1 || (score >= best.score - 1 && spread(t) > spread(best.t))) best = { score, t }
+      }
+      if (!pts.length) { consider(Infinity, w.start); continue }
+      consider(pts[0] - w.start, w.start)
+      consider(w.end - pts[pts.length - 1], w.end)
+      for (let i = 1; i < pts.length; i++) {
+        consider((pts[i] - pts[i - 1]) / 2, Math.round((pts[i] + pts[i - 1]) / 2))
+      }
+    }
+    if (!best) break
+    all.push(best.t)
+    added.push(best.t)
+  }
+  return added
+}
+
+/**
+ * Keep `keep` of the gel times, evenly spaced by position (first and last
+ * kept), so the rest stay spread over the race instead of all being cut
+ * from the end.
+ */
+function thinGels(times, keep) {
+  const t = [...times].sort((a, b) => a - b)
+  if (keep >= t.length) return t
+  if (keep <= 1) return t.slice(0, keep)
+  const idx = new Set(Array.from({ length: keep }, (_, i) => Math.round((i * (t.length - 1)) / (keep - 1))))
+  return t.filter((_, i) => idx.has(i))
+}
+
 /**
  * Rebuilds a selection array that reflects manual quantity overrides so the
  * race timeline stays in sync with the product quantities the user has set.
  *
  * - Removed products (qty = 0) are dropped entirely.
- * - Reduced quantities trim timing events from the end of the sorted list.
- * - Increased quantities extend the last detected interval forward, capped at
- *   totalDuration-1 for gels so they stay in the "during" phase.
- * - Products added fresh (not in the original selection) get evenly-spaced
- *   timings: gels during the race (every 30 min from 20 min), bars split
- *   equally between before (-30 min) and after (finish +15 min).
+ * - Gels: fewer → the remaining ones stay spread over the race; more → extra
+ *   gels go into the biggest gaps inside the intake windows (never in the swim,
+ *   at T2 or in the last minutes before the finish — see getIntakeWindows).
+ * - Bars and other products: fewer trims from the end; more extends the last
+ *   interval, capped at totalDuration-1.
+ * - Bars added fresh are split between before (-30 min) and after (finish +15 min).
  */
-function adjustTimelineSelection(selection, manualQty, totalDuration, allProducts) {
+function adjustTimelineSelection(selection, manualQty, targets, splits, allProducts) {
   if (!manualQty) return selection
+  const totalDuration = targets.total_duration_minutes
+  const windows = getIntakeWindows(targets, splits)
 
   // Group all selection items by product ID
   const grouped = {}
@@ -309,6 +359,10 @@ function adjustTimelineSelection(selection, manualQty, totalDuration, allProduct
   }
 
   const result = []
+  // Gel times of products whose quantity isn't changed: extra gels avoid them.
+  const gelTimes = Object.entries(grouped)
+    .filter(([id, g]) => isGelType(g.product.type) && manualQty[id] === undefined)
+    .flatMap(([, g]) => g.allTimings)
 
   // Process products that already exist in the selection
   for (const [productId, group] of Object.entries(grouped)) {
@@ -323,7 +377,12 @@ function adjustTimelineSelection(selection, manualQty, totalDuration, allProduct
     const originalQty = sorted.length
     let newTimings
 
-    if (overrideQty <= originalQty) {
+    if (isGelType(group.product.type)) {
+      newTimings = overrideQty <= originalQty
+        ? thinGels(sorted, overrideQty)
+        : [...sorted, ...placeExtraGels([...gelTimes, ...sorted], overrideQty - originalQty, windows)].sort((a, b) => a - b)
+      gelTimes.push(...newTimings)
+    } else if (overrideQty <= originalQty) {
       newTimings = sorted.slice(0, overrideQty)
     } else {
       const duringTimings = sorted.filter(t => t >= 0 && t < totalDuration)
@@ -351,8 +410,9 @@ function adjustTimelineSelection(selection, manualQty, totalDuration, allProduct
     if (!product) continue
 
     const timings = []
-    if (product.type === 'gel' || product.type === 'ultra_gel') {
-      for (let i = 0; i < qty; i++) timings.push(Math.min(20 + i * 30, totalDuration - 1))
+    if (isGelType(product.type)) {
+      timings.push(...placeExtraGels(gelTimes, qty, windows).sort((a, b) => a - b))
+      gelTimes.push(...timings)
     } else if (product.type === 'bar') {
       const beforeQty = Math.ceil(qty / 2)
       const afterQty  = qty - beforeQty
@@ -1628,8 +1688,12 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
   // manualQty overrides must be reflected in anything sent off-device (email, saved
   // plan) — the raw selection prop still has the engine's original quantities.
   const effectiveSelection = useMemo(
-    () => adjustTimelineSelection(leckaSelection, manualQty, targets.total_duration_minutes, allProductsCatalog),
-    [leckaSelection, manualQty, targets, allProductsCatalog]
+    () => adjustTimelineSelection(
+      leckaSelection, manualQty, targets,
+      { swim_minutes: form.swim_minutes, bike_minutes: form.bike_minutes, run_minutes: form.run_minutes },
+      allProductsCatalog,
+    ),
+    [leckaSelection, manualQty, targets, allProductsCatalog, form.swim_minutes, form.bike_minutes, form.run_minutes]
   )
 
   const triPhaseSummary = useMemo(() => {

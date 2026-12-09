@@ -1,3 +1,14 @@
 {
-  "_comment": "Published lab reports: report id (products.json lab_report) -> path under public/. Add the PDF to public/lab-reports/ and list it here; the build fails if a listed file is missing. Products whose report is not listed show the report number without a link."
+  "_comment": "Published lab reports: report id (products.json lab_report) -> path under public/. Add the PDF to public/lab-reports/ and list it here; the build fails if a listed file is missing. Products whose report is not listed show the report number without a link.",
+  "AR-25-VD-249580-01-EN": "/lab-reports/gel-passion-fruit.pdf",
+  "AR-25-VD-258719-01-EN": "/lab-reports/gel-coffee-cacao.pdf",
+  "AR-25-VD-249581-01-EN": "/lab-reports/gel-banana.pdf",
+  "AR-25-VD-251832-01-EN": "/lab-reports/gel-lime-ginger.pdf",
+  "AR-25-VD-251833-01-EN": "/lab-reports/gel-kumquat-honey.pdf",
+  "AR-25-VD-256496-01-EN": "/lab-reports/ultra-gel-passion-fruit-mango.pdf",
+  "AR-26-VD-082550-01-EN": "/lab-reports/ultra-gel-banana-peanut-butter.pdf",
+  "AVA1240300037-7": "/lab-reports/bar-mango-coconut.pdf",
+  "AVA1240300037-6": "/lab-reports/bar-cacao-banana.pdf",
+  "AVA1240300037-4": "/lab-reports/bar-banana-cinnamon.pdf",
+  "AVA1240300037-5": "/lab-reports/bar-pineapple-banana.pdf"
 }

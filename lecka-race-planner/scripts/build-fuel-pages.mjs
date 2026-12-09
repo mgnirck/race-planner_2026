@@ -497,6 +497,22 @@ ${list.map(p => `<tr><td><a href="${productUrl(p.id)}">${esc(p.name)}</a></td><t
 
 function writeFile(name, text) { writeFileSync(join(DIST, name), text) }
 
+// Served by Vercel with status 404 for unknown /fuel/* and /products/* paths
+// (vercel.json keeps those out of the SPA catch-all). Not in the sitemap.
+function notFoundPage() {
+  const html = layout({
+    path: '/404', title: 'Page not found | Lecka race fuelling',
+    description: 'This page does not exist.',
+    body: `<h1>Page not found</h1>
+<p class="lead">There's no fuelling guide at this address.</p>
+<p><a href="/fuel">All race fuelling guides</a> · <a href="/products">Products</a> · <a href="/planner/pro">Build your own plan</a></p>`,
+  })
+    .replace(/<link rel="(canonical|alternate)"[^>]*>\n/g, '')
+    .replace(/<meta property="og:url"[^>]*>\n/, '')
+    .replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="robots" content="noindex">')
+  writeFile('404.html', html)
+}
+
 function sitemap() {
   const urls = [{ path: '/', priority: 1 }, { path: '/planner/pro', priority: 0.9 }, ...pages]
   writeFile('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
@@ -595,6 +611,7 @@ const productList = products.filter(p => PRODUCT_TYPES.has(p.type) && p.carbs_pe
 productList.forEach(productPage)
 productsIndex(productList)
 sitemap()
+notFoundPage()
 robots()
 llms(summary, productList)
 

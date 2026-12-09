@@ -53,7 +53,7 @@
     { "source": "/fuel/:a/:b", "destination": "/fuel/:a/:b/index.html" },
     { "source": "/products", "destination": "/products/index.html" },
     { "source": "/products/:a", "destination": "/products/:a/index.html" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!fuel/|fuel$|products/|products$).*)", "destination": "/index.html" }
   ],
   "crons": [
     {

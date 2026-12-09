@@ -49,13 +49,8 @@ export function selectProducts(targets, preferredProductIds = [], region = 'us',
   const isTriSplit = TRIATHLON_RACE_TYPES.has(race_type) &&
     swimMin > 0 && bikeMin > 0 && runMin > 0
 
-  // When a triathlon has no splits, estimate them so gels never land in the swim.
-  const triSplit = isTriSplit
-    ? { swim: swimMin, bike: bikeMin }
-    : TRIATHLON_RACE_TYPES.has(race_type) ? estimateTriSplit(race_type, total_duration_minutes) : null
-
   // The stretches of the race where gels can be taken (one window, or bike + run).
-  const windows = buildIntakeWindows(total_duration_minutes, triSplit)
+  const windows = getIntakeWindows(targets, options)
 
   // ── Filter the full catalogue to products available in this region ────────
   const availableProducts = products.filter(p =>
@@ -217,6 +212,27 @@ export function selectProducts(targets, preferredProductIds = [], region = 'us',
   return selected.filter(item =>
     item.product.type === 'powder_placeholder' || item.quantity > 0
   )
+}
+
+/**
+ * The stretches of the race in which gels can be taken, as [{ start, end }]
+ * (minutes from the start, inclusive). Used by selectProducts and by the
+ * results page when an athlete changes gel quantities by hand.
+ * options: { swim_minutes, bike_minutes, run_minutes } for triathlons; when
+ * they are missing the splits are estimated so no gel lands in the swim.
+ */
+export function getIntakeWindows(targets, options = {}) {
+  const { total_duration_minutes, race_type } = targets
+  const swim = Number(options.swim_minutes)
+  const bike = Number(options.bike_minutes)
+  const run  = Number(options.run_minutes)
+  let triSplit = null
+  if (TRIATHLON_RACE_TYPES.has(race_type)) {
+    triSplit = swim > 0 && bike > 0 && run > 0
+      ? { swim, bike }
+      : estimateTriSplit(race_type, total_duration_minutes)
+  }
+  return buildIntakeWindows(total_duration_minutes, triSplit)
 }
 
 // ── Gel section builders ──────────────────────────────────────────────────────

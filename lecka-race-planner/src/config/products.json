@@ -1319,6 +1319,8 @@
   },
   {
     "id": "bar-mango-coconut",
+    "lab_report": "AVA1240300037-7",
+    "lab_date": "2024-03-07",
     "name": "Energy Bar Mango Coconut",
     "type": "bar",
     "net_weight_g": 40,
@@ -1464,6 +1466,8 @@
   },
   {
     "id": "bar-cacao-banana",
+    "lab_report": "AVA1240300037-6",
+    "lab_date": "2024-03-07",
     "name": "Energy Bar Cacao Banana",
     "type": "bar",
     "net_weight_g": 40,
@@ -1604,6 +1608,8 @@
   },
   {
     "id": "bar-banana-cinnamon",
+    "lab_report": "AVA1240300037-4",
+    "lab_date": "2024-03-07",
     "name": "Energy Bar Banana Cinnamon",
     "type": "bar",
     "net_weight_g": 40,
@@ -1728,6 +1734,8 @@
   },
   {
     "id": "bar-pineapple-banana",
+    "lab_report": "AVA1240300037-5",
+    "lab_date": "2024-03-07",
     "name": "Energy Bar Pineapple Banana",
     "type": "bar",
     "net_weight_g": 40,
