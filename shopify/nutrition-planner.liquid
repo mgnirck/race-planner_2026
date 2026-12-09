@@ -29,6 +29,13 @@
     style="display:block; border:none; width:100%; min-height:600px;"
     allow="clipboard-write"
   ></iframe>
+
+  {%- assign guide_url = section.settings.guide_url | strip -%}
+  {%- if guide_url != blank and section.settings.guide_text != blank -%}
+    <p class="lecka-planner-guide" style="text-align:center; font-size:14px; margin:12px 0 0;">
+      <a href="{{ guide_url }}">{{ section.settings.guide_text }}</a>
+    </p>
+  {%- endif -%}
 </div>
 
 {% schema %}
@@ -43,6 +50,19 @@
       "label": "Planner URL",
       "default": "https://plan.getlecka.com",
       "info": "URL til den deployede planner-app. Ingen afsluttende skråstreg."
+    },
+    {
+      "type": "text",
+      "id": "guide_url",
+      "label": "Guide-URL",
+      "default": "https://plan.getlecka.com/fuel",
+      "info": "Almindeligt link under planneren til guiderne for hvert løb. Lad stå tomt for at skjule."
+    },
+    {
+      "type": "inline_richtext",
+      "id": "guide_text",
+      "label": "Linktekst",
+      "default": "Guide til kulhydrater, salt og væske for hvert løb og hver sluttid (på engelsk)"
     },
     {
       "type": "range",

@@ -30,6 +30,13 @@
     style="display:block; border:none; width:100%; min-height:600px;"
     allow="clipboard-write"
   ></iframe>
+
+  {%- assign guide_url = section.settings.guide_url | strip -%}
+  {%- if guide_url != blank and section.settings.guide_text != blank -%}
+    <p class="lecka-planner-guide" style="text-align:center; font-size:14px; margin:12px 0 0;">
+      <a href="{{ guide_url }}">{{ section.settings.guide_text }}</a>
+    </p>
+  {%- endif -%}
 </div>
 
 {% schema %}
@@ -44,6 +51,19 @@
       "label": "Planner URL",
       "default": "https://plan.getlecka.com",
       "info": "URL der eingesetzten Planer-App. Kein abschließender Schrägstrich."
+    },
+    {
+      "type": "text",
+      "id": "guide_url",
+      "label": "Leitfaden-URL",
+      "default": "https://plan.getlecka.com/fuel",
+      "info": "Normaler Link unter dem Planer zu den Leitfäden pro Rennen. Leer lassen zum Ausblenden."
+    },
+    {
+      "type": "inline_richtext",
+      "id": "guide_text",
+      "label": "Linktext",
+      "default": "Ernährungsleitfaden: Kohlenhydrate, Natrium und Flüssigkeit für jedes Rennen und jede Zielzeit (auf Englisch)"
     },
     {
       "type": "range",

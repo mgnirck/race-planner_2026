@@ -167,6 +167,8 @@
   #lrq-{{ sid }} .lrq-err { color: #c0392b; font-size: 14px; margin: 8px 0 0; text-align: center; }
   #lrq-{{ sid }} .lrq-fine { font-size: 12px; color: var(--lrq-muted); margin: 16px 0 0; text-align: center; }
   #lrq-{{ sid }} [hidden] { display: none !important; }
+  #lrq-{{ sid }} .lrq-guide { text-align: center; font-size: 14px; margin: 14px 0 0; }
+  #lrq-{{ sid }} .lrq-guide a { color: var(--lrq-text); text-decoration: underline; }
 </style>
 
 <section id="lrq-{{ sid }}" class="lrq" data-lang="{{ lang }}">
@@ -177,6 +179,10 @@
     </div>
   {%- endif -%}
   <div class="lrq-card" aria-live="polite"><div data-lrq-root></div></div>
+  {%- assign guide_url = section.settings.guide_url | strip -%}
+  {%- if guide_url != blank and section.settings.guide_text != blank -%}
+    <p class="lrq-guide"><a href="{{ guide_url }}">{{ section.settings.guide_text }}</a></p>
+  {%- endif -%}
 </section>
 
 {%- comment -%}
@@ -959,6 +965,15 @@
         { "value": "dk", "label": "Denmark" },
         { "value": "ch", "label": "Switzerland" }
       ]
+    },
+    { "type": "header", "content": "Race fuelling guide link" },
+    {
+      "type": "text", "id": "guide_url", "label": "Guide URL", "default": "https://plan.getlecka.com/fuel",
+      "info": "Plain link under the quiz to the race-by-race fuelling guides. Leave empty to hide."
+    },
+    {
+      "type": "inline_richtext", "id": "guide_text", "label": "Link text",
+      "default": "Race fuelling guide: carbs, sodium and fluid for every race and finish time"
     },
     { "type": "header", "content": "Colours" },
     { "type": "color", "id": "color_bg", "label": "Section background", "default": "#F5F4F1" },
