@@ -171,6 +171,20 @@ export async function ensureMigrated() {
   `
   await sql`CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON sessions (user_id)`
 
+  // Cart-button clicks. plan_id has no FK: clicks can land before the plan
+  // save returns (plan_id NULL) and should survive plan deletion for stats.
+  await sql`
+    CREATE TABLE IF NOT EXISTS cart_clicks (
+      id         BIGSERIAL PRIMARY KEY,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      plan_id    UUID,
+      region     TEXT,
+      placement  TEXT,
+      mode       TEXT
+    )
+  `
+  await sql`CREATE INDEX IF NOT EXISTS cart_clicks_plan_id_idx ON cart_clicks (plan_id)`
+
   migrated = true
 }
 

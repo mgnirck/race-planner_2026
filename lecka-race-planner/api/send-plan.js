@@ -32,6 +32,7 @@ import jsPDFModule from 'jspdf'
 import 'jspdf-autotable'
 import { Resend }  from 'resend'
 import { computeCartItems, computeLinePrice, computeOptimalGelCart } from '../src/engine/region-utils.js'
+import { appendCartTracking } from '../src/engine/cart-tracking.js'
 import { createRequire } from 'module'
 import { readFileSync } from 'fs'
 import { randomBytes } from 'crypto'
@@ -1280,7 +1281,10 @@ export default async function handler(req, res) {
     return res.status(500).json({ success: false, error: 'Failed to generate PDF.' })
   }
 
-  const cartUrl = buildCartURL(clean.selectedProducts, clean.region, allProductsCatalog)
+  const cartUrl = appendCartTracking(
+    buildCartURL(clean.selectedProducts, clean.region, allProductsCatalog),
+    { medium: 'email', planId: savedPlanId },
+  )
 
   // ── Send email (priority — failure aborts the request) ────────────────────
   try {

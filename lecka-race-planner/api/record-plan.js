@@ -316,6 +316,28 @@ export default async function handler(req, res) {
 
   // ── POST — record a new plan ────────────────────────────────────────────────
   if (req.method === 'POST') {
+    // Cart-button click (see src/engine/cart-tracking.js)
+    if (req.body?.event === 'cart_click') {
+      const { plan_id, region, placement, mode } = req.body
+      const UUID_RE   = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+      const PLACEMENTS = ['kit_panel', 'header', 'mobile_bar', 'variety_pack', 'simple']
+      try {
+        await ensureMigrated()
+        await sql`
+          INSERT INTO cart_clicks (plan_id, region, placement, mode) VALUES (
+            ${typeof plan_id === 'string' && UUID_RE.test(plan_id) ? plan_id : null},
+            ${typeof region === 'string' ? region.slice(0, 8) : null},
+            ${PLACEMENTS.includes(placement) ? placement : 'other'},
+            ${mode === 'pro' || mode === 'simple' ? mode : null}
+          )
+        `
+        return res.status(201).json({ ok: true })
+      } catch (err) {
+        console.error('[record-plan] cart_click insert error:', err)
+        return res.status(500).json({ error: 'Failed to record click' })
+      }
+    }
+
     const { race_type, region, mode } = req.body ?? {}
 
     if (!race_type || typeof race_type !== 'string') {

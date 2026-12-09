@@ -14,6 +14,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { useTranslation, Trans } from 'react-i18next'
 import { buildCartURLFromAggregated }                  from '../engine/shopify-link.js'
+import { appendCartTracking, logCartClick }            from '../engine/cart-tracking.js'
 import { computeCartItems, computeLinePrice, isAvailableInRegion } from '../engine/region-utils.js'
 import { isEmbedded, notifyEmailCapture, embedCartURL, getSavedRegion, saveRegion, getRegionConfig } from '../embed.js'
 import Nav from './Nav.jsx'
@@ -1618,8 +1619,11 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
       }
     }
 
-    return embedCartURL(buildCartURLFromAggregated(vpItems, region === 'us' ? 'NUTRIPLAN10' : '', '', region))
-  }, [region, allProductsCatalog])
+    return embedCartURL(appendCartTracking(
+      buildCartURLFromAggregated(vpItems, region === 'us' ? 'NUTRIPLAN10' : '', '', region),
+      { source: isEmbedded ? 'shopify_embed' : 'lecka_planner', medium: 'planner', planId },
+    ))
+  }, [region, allProductsCatalog, planId])
 
   // manualQty overrides must be reflected in anything sent off-device (email, saved
   // plan) — the raw selection prop still has the engine's original quantities.
@@ -1678,9 +1682,14 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
 
   // Cart URL built from the already-optimised aggregated rows (may use variety pack)
   const cartURL = useMemo(
-    () => embedCartURL(buildCartURLFromAggregated(aggregated, region === 'us' ? 'NUTRIPLAN10' : '', '', region)),
-    [aggregated, region]
+    () => embedCartURL(appendCartTracking(
+      buildCartURLFromAggregated(aggregated, region === 'us' ? 'NUTRIPLAN10' : '', '', region),
+      // planId arrives once the silent save returns; the link updates then
+      { source: isEmbedded ? 'shopify_embed' : 'lecka_planner', medium: 'planner', planId },
+    )),
+    [aggregated, region, planId]
   )
+  const onCartClick = placement => () => logCartClick({ planId, region, placement, mode: 'pro' })
 
   function handleRegionChange(newRegion) {
     setRegion(newRegion)
@@ -1893,7 +1902,7 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
 
           {regionType === 'shopify' && (
             <>
-              <a href={cartURL} target="_blank" rel="noopener noreferrer"
+              <a href={cartURL} target="_blank" rel="noopener noreferrer" onClick={onCartClick('kit_panel')}
                 className="flex items-center justify-center w-full min-h-[48px] bg-[#F64866] hover:bg-[#e03558] text-white rounded-2xl text-sm font-bold transition-colors">
                 {t('results:cta.buyPlan')}
               </a>
@@ -1901,7 +1910,7 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
                 <p className="text-xs font-semibold text-[#48C4B0] text-center">{t('results:cta.discount')}</p>
               )}
               {region === 'us' && vpCartURL && (
-                <a href={vpCartURL} target="_blank" rel="noopener noreferrer"
+                <a href={vpCartURL} target="_blank" rel="noopener noreferrer" onClick={onCartClick('variety_pack')}
                   className="flex items-center justify-center w-full min-h-[44px] border-2 border-[#48C4B0] text-[#48C4B0] rounded-2xl text-sm font-semibold hover:bg-[#48C4B0] hover:text-white transition-colors">
                   {t('results:cta.varietyPack')}
                 </a>
@@ -2147,7 +2156,7 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
               {t('cta.findLeckaShort')}
             </a>
           ) : (
-            <a href={cartURL} target="_blank" rel="noopener noreferrer"
+            <a href={cartURL} target="_blank" rel="noopener noreferrer" onClick={onCartClick('header')}
                className="bg-[#F64866] hover:bg-[#e03558] rounded-lg px-3 py-1.5 text-white text-xs font-semibold transition-colors">
               {t('cta.buyPlanShort')}
             </a>
@@ -2406,6 +2415,7 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
               href={cartURL}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={onCartClick('mobile_bar')}
               className="flex items-center justify-center w-full min-h-[48px] bg-[#F64866] hover:bg-[#e03558] text-white rounded-2xl text-sm font-bold transition-colors"
             >
               {aggregated.length > 0

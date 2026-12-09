@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import Nav from './Nav.jsx'
 import { buildCartURLFromAggregated } from '../engine/shopify-link.js'
+import { appendCartTracking, logCartClick } from '../engine/cart-tracking.js'
 import { computeCartItems, computeLinePrice } from '../engine/region-utils.js'
 import { isEmbedded, embedCartURL, getSavedRegion, saveRegion, getRegionConfig } from '../embed.js'
 import { useProducts } from '../hooks/useProducts.js'
@@ -176,6 +177,7 @@ function SectionLabel({ children }) {
 export default function SimpleResultsPage({ targets, selection, form, onBack }) {
   const { t } = useTranslation('results')
   const [region,         setRegion]         = useState(getSavedRegion())
+  const [planId,         setPlanId]         = useState(null)
   const [emailInput,     setEmailInput]     = useState('')
   const [emailState,     setEmailState]     = useState('idle')
   const [planSent,       setPlanSent]       = useState(false)
@@ -213,9 +215,12 @@ export default function SimpleResultsPage({ targets, selection, form, onBack }) 
 
   const cartURL = useMemo(
     () => (region && regionType === 'shopify')
-      ? embedCartURL(buildCartURLFromAggregated(aggregated, region === 'us' ? 'NUTRIPLAN10' : '', '', region))
+      ? embedCartURL(appendCartTracking(
+          buildCartURLFromAggregated(aggregated, region === 'us' ? 'NUTRIPLAN10' : '', '', region),
+          { source: isEmbedded ? 'shopify_embed' : 'lecka_planner', medium: 'planner', planId },
+        ))
       : null,
-    [aggregated, region]
+    [aggregated, region, planId]
   )
 
   const timelineEvents = useMemo(() => {
@@ -290,7 +295,10 @@ export default function SimpleResultsPage({ targets, selection, form, onBack }) 
         region:    region ?? 'us',
         lang:      i18n.language,
       }),
-    }).catch(() => {})
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data?.planId) setPlanId(data.planId) })
+      .catch(() => {})
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Fetch coach notes ──────────────────────────────────────────────────────
@@ -735,6 +743,7 @@ export default function SimpleResultsPage({ targets, selection, form, onBack }) 
                     href={cartURL}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => logCartClick({ planId, region, placement: 'simple', mode: 'simple' })}
                     className="flex items-center justify-center w-full min-h-[48px] bg-[#F64866] hover:bg-[#e03558] text-white rounded-2xl text-sm font-bold transition-colors"
                   >
                     {t('cta.buyMyPlanPrice', { price: formattedSubtotal })}
