@@ -1,0 +1,3 @@
+{
+  "_comment": "Published lab reports: report id (products.json lab_report) -> path under public/. Add the PDF to public/lab-reports/ and list it here; the build fails if a listed file is missing. Products whose report is not listed show the report number without a link."
+}

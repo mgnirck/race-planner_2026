@@ -16,7 +16,21 @@ const _require = createRequire(import.meta.url)
 export const FALLBACK_PRODUCTS = _require('../../src/config/products.json')
 const staticById = Object.fromEntries(FALLBACK_PRODUCTS.map(p => [p.id, p]))
 
+// Published lab reports (report id -> path under public/). Only listed reports
+// get a URL, so the API never links to a PDF that isn't deployed.
+const LAB_REPORTS = _require('../../src/config/lab-reports.json')
+const LAB_BASE = 'https://plan.getlecka.com'
+
+function withLabReportUrl(product) {
+  const path = product.lab_report ? LAB_REPORTS[product.lab_report] : null
+  return { ...product, lab_report_url: path ? `${LAB_BASE}${path}` : null }
+}
+
 export async function getProductCatalog() {
+  return (await loadProductCatalog()).map(withLabReportUrl)
+}
+
+async function loadProductCatalog() {
   try {
     const { rows } = await sql`
       SELECT

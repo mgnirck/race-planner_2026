@@ -44,7 +44,15 @@
       ]
     }
   ],
+  "redirects": [
+    { "source": "/nutrition-research", "destination": "/fuel/method", "permanent": true }
+  ],
   "rewrites": [
+    { "source": "/fuel", "destination": "/fuel/index.html" },
+    { "source": "/fuel/:a", "destination": "/fuel/:a/index.html" },
+    { "source": "/fuel/:a/:b", "destination": "/fuel/:a/:b/index.html" },
+    { "source": "/products", "destination": "/products/index.html" },
+    { "source": "/products/:a", "destination": "/products/:a/index.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "crons": [

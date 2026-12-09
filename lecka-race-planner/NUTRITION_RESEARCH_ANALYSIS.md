@@ -459,14 +459,16 @@ Bar carbs are not counted toward your during-race carb target; they serve pre- a
 
 ## 8. REFERENCES
 
-1. **ISSN 2018** — International Society of Sports Nutrition Consensus Statement on Carbohydrate Intake in Sport
-2. **Burke et al. (IOC 2019)** — International Olympic Committee Consensus Statement on Nutrition for Sport — duration-dependent carbohydrate framework
+*Reference check, December 2026: entries 1, 2, 3, 4, 5, 6, 10, 12, 13, 14 (2011 paper) and 17 were checked against the published papers; the public pages at /fuel/method cite only checked sources. Entries 7, 9, 11, 15, 16 and 18 have not been re-checked; entry 8 could not be found.*
+
+1. **Jeukendrup (2014)** — A step towards personalized sports nutrition: carbohydrate intake during exercise, Sports Med 44 Suppl 1:S25–33, doi:10.1007/s40279-014-0148-z — duration-based carbohydrate bands. *(Replaces "ISSN 2018 Consensus Statement on Carbohydrate Intake in Sport", which could not be matched to a published document; see also Thomas, Erdman & Burke 2016, Med Sci Sports Exerc 48:543–568, doi:10.1249/MSS.0000000000000852.)*
+2. **Burke et al. (2019)** — International Association of Athletics Federations Consensus Statement 2019: Nutrition for Athletics, Int J Sport Nutr Exerc Metab 29:73–84, doi:10.1123/ijsnem.2019-0065 *(previously listed as an IOC 2019 statement)*
 3. **Sawka et al. (ACSM 2007)** — Position Stand on Fluid Replacement During Exercise — sweat rate variability and hyponatremia risk
 4. **Hew-Butler et al. (2015)** — Statement of the 3rd International Exercise-Associated Hyponatremia Consensus Development Conference, Br J Sports Med 49:1432–1446
 5. **Barnes et al. (2019)** — Normative data for sweating rate, sweat sodium concentration and sweat sodium loss in athletes, J Sports Sci
-6. **Jeukendrup & Chambers (2004)** — Oral carbohydrate sensing and exercise performance — basis for 45–60 min mouth-rinsing benefit
+6. **Carter, Jeukendrup & Jones (2004)** — The effect of carbohydrate mouth rinse on 1-h cycle time trial performance, Med Sci Sports Exerc 36:2107–2111, doi:10.1249/01.mss.0000147585.65709.6f — basis for 45–60 min mouth-rinsing benefit *(previously listed as "Jeukendrup & Chambers 2004")*
 7. **Rollo & Williams (2011)** — Influence of mouth-rinsing a carbohydrate solution on 1 h running performance — CNS activation at sub-1-hour durations
-8. **Coyle et al. / Masters Athletes Review (2020)** — Carbohydrate oxidation rates in masters endurance athletes — age-based CHO modifier rationale
+8. **UNVERIFIED — Coyle et al. / Masters Athletes Review (2020)** — Carbohydrate oxidation rates in masters endurance athletes — age-based CHO modifier rationale. *This reference could not be matched to a published paper (Dec 2026). The masters modifier needs a verified source or review; it is not cited on the public pages.*
 9. **DGE Working Group Sports Nutrition (2020)** — Fluid Replacement in Sports, Dtsch Z Sportmed
 10. **Baker (2017)** — Sweating rate and sweat sodium concentration in athletes: methodology and variability, Sports Med 47(Suppl 1):111–128
 11. **Brown et al. (2022)** — Seasonal heat acclimatisation in healthy adults: a systematic review, Sports Med
@@ -475,7 +477,7 @@ Bar carbs are not counted toward your during-race carb target; they serve pre- a
 14. **Schwellnus (2009)** — Cause of exercise-associated muscle cramps, Br J Sports Med 43:401; **Schwellnus et al. (2011)** — Cramping in 210 Ironman triathletes, Br J Sports Med 45:650
 15. **Sims et al. (2007)** — Sodium loading aids fluid balance and reduces physiological strain of trained men exercising in the heat, Med Sci Sports Exerc 39:123–130; **Sims et al. (2007)** — Preexercise sodium loading aids fluid balance and endurance for women exercising in the heat, J Appl Physiol 103:534–541
 16. **Hamouti et al. (2014)** — Ingestion of sodium plus water improves cardiovascular function and performance during dehydrating cycling in the heat, Scand J Med Sci Sports 24:507–518
-17. **McCubbin et al. (2018)** — Impact of sodium ingestion during exercise on endurance performance: a systematic review, Int J Sports Sci 8:97–107
+17. **McCubbin & Costa (2018)** — Impact of sodium ingestion during exercise on endurance performance: a systematic review, Int J Sports Sci 8:97–107
 18. **Lara et al. (2017)** — Sweat sodium loss influences serum sodium concentration in a marathon, Scand J Med Sci Sports 27:152–160
 
 ---
