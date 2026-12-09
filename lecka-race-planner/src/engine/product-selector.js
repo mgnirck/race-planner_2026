@@ -47,8 +47,15 @@ export function selectProducts(targets, preferredProductIds = [], region = 'us',
   const bikeMin = typeof options.bike_minutes === 'number' ? options.bike_minutes : null
   const runMin  = typeof options.run_minutes  === 'number' ? options.run_minutes  : null
   const isTriSplit = TRIATHLON_RACE_TYPES.has(race_type) &&
-    swimMin !== null && bikeMin !== null && runMin !== null
-  const firstIntakeOverride = isTriSplit ? swimMin + 5 : null
+    swimMin > 0 && bikeMin > 0 && runMin > 0
+
+  // When a triathlon has no splits, estimate them so gels never land in the swim.
+  const triSplit = isTriSplit
+    ? { swim: swimMin, bike: bikeMin }
+    : TRIATHLON_RACE_TYPES.has(race_type) ? estimateTriSplit(race_type, total_duration_minutes) : null
+
+  // The stretches of the race where gels can be taken (one window, or bike + run).
+  const windows = buildIntakeWindows(total_duration_minutes, triSplit)
 
   // ── Filter the full catalogue to products available in this region ────────
   const availableProducts = products.filter(p =>
@@ -83,18 +90,18 @@ export function selectProducts(targets, preferredProductIds = [], region = 'us',
     // Regular gels only — existing logic unchanged
     buildRegularGelSection(
       selected, total_carbs, regularGels, total_duration_minutes,
-      timingRules, caffeineRules, caffeine_ok, firstIntakeOverride
+      timingRules, caffeineRules, caffeine_ok, windows
     )
   } else if (regularGels.length === 0) {
     // Ultra gels only
     buildUltraGelSection(
-      selected, total_carbs, ultraGels, total_duration_minutes, ultraGelRules, firstIntakeOverride
+      selected, total_carbs, ultraGels, total_duration_minutes, ultraGelRules, windows
     )
   } else {
     // Mixed: ultra gels anchor the plan, regular gels fill the gaps
     buildMixedGelSection(
       selected, total_carbs, ultraGels, regularGels, total_duration_minutes,
-      timingRules, caffeineRules, ultraGelRules, caffeine_ok, firstIntakeOverride
+      timingRules, caffeineRules, ultraGelRules, caffeine_ok, windows
     )
   }
 
@@ -174,7 +181,6 @@ export function selectProducts(targets, preferredProductIds = [], region = 'us',
 
   // ── Triathlon-aware timing overrides ─────────────────────────────────────
   if (isTriSplit) {
-    const runStart     = swimMin + bikeMin
     const bikeWindowEnd = swimMin + bikeMin - 15
 
     for (const item of selected) {
@@ -192,18 +198,6 @@ export function selectProducts(targets, preferredProductIds = [], region = 'us',
           }
         }
         // After-race bar: unchanged
-      }
-
-      if (item.product.type === 'gel' || item.product.type === 'ultra_gel') {
-        const bikeSlots = item.timing_minutes.filter(t => t < runStart)
-        const runCount  = item.timing_minutes.filter(t => t >= runStart).length
-        if (runCount > 0) {
-          const rebuiltRunSlots = Array.from({ length: runCount }, (_, i) =>
-            runStart + i * 25
-          ).filter(t => t < total_duration_minutes)
-          item.timing_minutes = [...bikeSlots, ...rebuiltRunSlots]
-          item.quantity = item.timing_minutes.length
-        }
       }
     }
   }
@@ -227,10 +221,9 @@ export function selectProducts(targets, preferredProductIds = [], region = 'us',
 
 // ── Gel section builders ──────────────────────────────────────────────────────
 
-function buildRegularGelSection(selected, totalCarbs, regularGels, totalDurationMinutes, timingRules, caffeineRules, caffeine_ok, firstIntakeOverride = null) {
-  const gelSlots  = buildGelSlots(totalCarbs, regularGels, totalDurationMinutes, timingRules, firstIntakeOverride)
-  const firstMin  = firstIntakeOverride ?? getFirstIntakeMin(totalDurationMinutes)
-  const duringNote = `First intake at ~${firstMin} min, then every 30 min`
+function buildRegularGelSection(selected, totalCarbs, regularGels, totalDurationMinutes, timingRules, caffeineRules, caffeine_ok, windows) {
+  const gelSlots   = buildGelSlots(totalCarbs, regularGels, windows, timingRules.during.min_interval_min)
+  const duringNote = intakeNote(gelSlots)
   const useVariety = gelSlots.length >= 5
 
   const plainGelPool = regularGels.filter(p => !p.caffeine)
@@ -245,12 +238,11 @@ function buildRegularGelSection(selected, totalCarbs, regularGels, totalDuration
   addCafGelItems(selected, cafGels, cafSlots, duringNote)
 }
 
-function buildUltraGelSection(selected, totalCarbs, ultraGels, totalDurationMinutes, ultraGelRules, firstIntakeOverride = null) {
-  const firstIntake = firstIntakeOverride ?? getFirstIntakeMin(totalDurationMinutes)
-  const ultraSlots  = buildUltraGelSlots(totalCarbs, ultraGels, totalDurationMinutes, ultraGelRules, firstIntakeOverride)
+function buildUltraGelSection(selected, totalCarbs, ultraGels, totalDurationMinutes, ultraGelRules, windows) {
+  const ultraSlots = buildGelSlots(totalCarbs, ultraGels, windows, ultraGelRules.min_interval_min)
   if (!ultraSlots.length) return
 
-  const note = `${ultraGelRules.note} — first at ~${firstIntake} min, then every ${ultraGelRules.interval_min} min`
+  const note = ultraNote(ultraGelRules, ultraSlots)
 
   if (ultraGels.length > 1) {
     const byProduct = {}
@@ -267,21 +259,20 @@ function buildUltraGelSection(selected, totalCarbs, ultraGels, totalDurationMinu
   }
 }
 
-function buildMixedGelSection(selected, totalCarbs, ultraGels, regularGels, totalDurationMinutes, timingRules, caffeineRules, ultraGelRules, caffeine_ok, firstIntakeOverride = null) {
+function buildMixedGelSection(selected, totalCarbs, ultraGels, regularGels, totalDurationMinutes, timingRules, caffeineRules, ultraGelRules, caffeine_ok, windows) {
   const { ultraSlots, regSlots } = buildMixedGelSlots(
-    totalCarbs, ultraGels, regularGels, totalDurationMinutes, timingRules, ultraGelRules, firstIntakeOverride
+    totalCarbs, ultraGels, regularGels, windows, timingRules, ultraGelRules
   )
+  const allSlots = [...ultraSlots, ...regSlots].sort((a, b) => a - b)
 
   // Ultra gel items
   if (ultraSlots.length > 0) {
-    const firstIntake = firstIntakeOverride ?? getFirstIntakeMin(totalDurationMinutes)
-    const ultraNote = `${ultraGelRules.note} — first at ~${firstIntake} min, then every ${ultraGelRules.interval_min} min`
-    selected.push({ product: ultraGels[0], quantity: ultraSlots.length, timing_minutes: ultraSlots, note: ultraNote })
+    selected.push({ product: ultraGels[0], quantity: ultraSlots.length, timing_minutes: ultraSlots, note: ultraNote(ultraGelRules, ultraSlots) })
   }
 
   // Regular gel items (with caffeine logic)
   if (regSlots.length > 0) {
-    const regNote = `First at ~${regSlots[0]} min, then every 30 min`
+    const regNote = intakeNote(allSlots)
     const plainGelPool = regularGels.filter(p => !p.caffeine)
     const plainGels    = plainGelPool.length > 0 ? plainGelPool : regularGels
     const cafGels      = regularGels.filter(p => p.caffeine)
@@ -293,6 +284,24 @@ function buildMixedGelSection(selected, totalCarbs, ultraGels, regularGels, tota
     addPlainGelItems(selected, plainGels, plainSlots, regNote, regSlots.length >= 5)
     addCafGelItems(selected, cafGels, cafSlots, regNote)
   }
+}
+
+// Notes keep the "First intake at ~X min, then every Y min" shape that
+// i18n-utils.translateNote parses; Y is the typical gap in this schedule.
+function intakeNote(slots) {
+  if (!slots.length) return ''
+  return `First intake at ~${slots[0]} min, then every ${typicalGap(slots, 30)} min`
+}
+
+function ultraNote(ultraGelRules, slots) {
+  return `${ultraGelRules.note} — first at ~${slots[0]} min, then every ${typicalGap(slots, ultraGelRules.interval_min)} min`
+}
+
+function typicalGap(slots, fallback) {
+  if (slots.length < 2) return fallback
+  const gaps = slots.slice(1).map((t, i) => t - slots[i]).sort((a, b) => a - b)
+  const median = gaps[Math.floor(gaps.length / 2)]
+  return Math.max(5, Math.round(median / 5) * 5)
 }
 
 // ── Gel item helpers ──────────────────────────────────────────────────────────
@@ -405,101 +414,165 @@ function getFirstIntakeMin(totalDurationMinutes) {
   return 20
 }
 
-/**
- * Builds ultra gel slots at ultraGelRules.interval_min spacing.
- * Count = ceil(totalCarbs / avgCarbsPerUltraGel), capped by race window.
- */
-function buildUltraGelSlots(totalCarbs, ultraGels, totalDurationMinutes, ultraGelRules, firstIntakeOverride = null) {
-  const firstIntake = firstIntakeOverride ?? getFirstIntakeMin(totalDurationMinutes)
-  const interval    = ultraGelRules.interval_min
+// No gel in the final stretch: it can't be absorbed before the finish line.
+function finishBufferMin(totalDurationMinutes) {
+  return totalDurationMinutes < 90 ? 10 : 15
+}
 
-  if (ultraGels.length === 0 || totalCarbs <= 0 || firstIntake >= totalDurationMinutes) return []
+const T1_SETTLE_MIN   = 10 // settle on the bike before the first gel
+const T2_CLEAR_MIN    = 10 // last bike gel at least this long before T2
+const RUN_SETTLE_MIN  = 10 // settle into the run before the first run gel
+const BIKE_MIN_GAP    = 15 // regular gels may be closer on the bike, where they're easier to take
 
-  const avgCarbs    = ultraGels.reduce((s, g) => s + g.carbs_per_unit, 0) / ultraGels.length
-  const slotsNeeded = Math.ceil(totalCarbs / avgCarbs)
-  const maxSlots    = Math.floor((totalDurationMinutes - 1 - firstIntake) / interval) + 1
-  const n           = Math.max(1, Math.min(slotsNeeded, maxSlots))
+// Typical swim / bike shares, used only when a triathlon plan has no splits.
+const TRI_SPLIT_SHARES = {
+  triathlon_sprint:  { swim: 0.17, bike: 0.50 },
+  triathlon_olympic: { swim: 0.17, bike: 0.50 },
+  triathlon_70_3:    { swim: 0.11, bike: 0.53 },
+  triathlon_140_6:   { swim: 0.11, bike: 0.53 },
+}
 
-  if (n === 1) return [firstIntake]
-  const lastSlot = totalDurationMinutes - 1
-  return Array.from({ length: n }, (_, i) =>
-    Math.round(firstIntake + (i * (lastSlot - firstIntake)) / (n - 1))
-  )
+function estimateTriSplit(raceType, totalDurationMinutes) {
+  const share = TRI_SPLIT_SHARES[raceType]
+  if (!share) return null
+  return {
+    swim: Math.round(totalDurationMinutes * share.swim),
+    bike: Math.round(totalDurationMinutes * share.bike),
+  }
 }
 
 /**
- * Builds an array of regular gel timing slots.
- * Quantity = ceil(totalCarbs / avg carbs per gel).
- * Slots spread evenly from first_intake to race end at min_interval spacing.
+ * The stretches of the race in which gels can be taken, as [{ start, end }]
+ * in minutes from the start (both inclusive).
+ *   Single sport: first intake → finish minus a buffer.
+ *   Triathlon:    bike (after T1, until shortly before T2) and run (after
+ *                 settling in, until shortly before the finish). Nothing in the swim.
  */
-function buildGelSlots(totalCarbs, selectedGels, totalDurationMinutes, timingRules, firstIntakeOverride = null) {
-  const firstIntake = firstIntakeOverride ?? getFirstIntakeMin(totalDurationMinutes)
-  const minInterval = timingRules.during.min_interval_min
+function buildIntakeWindows(totalDurationMinutes, triSplit) {
+  const lastIntake = totalDurationMinutes - finishBufferMin(totalDurationMinutes)
 
-  if (selectedGels.length === 0 || totalCarbs <= 0 || firstIntake >= totalDurationMinutes) return []
+  if (!triSplit) {
+    const first = getFirstIntakeMin(totalDurationMinutes)
+    return [{ start: first, end: Math.max(first, lastIntake) }]
+  }
 
-  const avgCarbsPerSlot = selectedGels.reduce((sum, g) => sum + g.carbs_per_unit, 0) / selectedGels.length
-  const slotsNeeded     = Math.ceil(totalCarbs / avgCarbsPerSlot)
-  const maxSlots        = Math.floor((totalDurationMinutes - 1 - firstIntake) / minInterval) + 1
-  const n               = Math.max(1, Math.min(slotsNeeded, maxSlots))
+  const runStart = triSplit.swim + triSplit.bike
+  const windows  = []
+  const bike = { start: triSplit.swim + T1_SETTLE_MIN, end: Math.min(runStart - T2_CLEAR_MIN, lastIntake), bike: true }
+  if (bike.end >= bike.start) windows.push(bike)
+  const run = { start: runStart + RUN_SETTLE_MIN, end: lastIntake }
+  if (run.end >= run.start) windows.push(run)
+  if (windows.length === 0) {
+    const first = Math.min(triSplit.swim + T1_SETTLE_MIN, totalDurationMinutes - 1)
+    windows.push({ start: first, end: first })
+  }
+  return windows
+}
 
-  if (n === 1) return [firstIntake]
-  const lastSlot = totalDurationMinutes - 1
-  return Array.from({ length: n }, (_, i) =>
-    Math.round(firstIntake + (i * (lastSlot - firstIntake)) / (n - 1))
-  )
+/** Spacing used inside a window: regular gels (minGap ≤ 20) may be closer on the bike. */
+function windowGap(w, minGap) {
+  return w.bike && minGap <= 20 ? Math.min(minGap, BIKE_MIN_GAP) : minGap
+}
+
+/** How many slots fit in [start, end] at the window's spacing. */
+function windowCapacity(w, minGap) {
+  return Math.floor((w.end - w.start) / windowGap(w, minGap)) + 1
 }
 
 /**
- * Builds interleaved slots for a mixed ultra gel + regular gel plan.
+ * Place n slots across the intake windows, never closer than minGap
+ * (BIKE_MIN_GAP for regular gels on the bike; minGap across the bike → run boundary). Windows get slots in proportion
+ * to their length; within a window the slots are spread evenly from start to end.
+ * Returns sorted, distinct minute values. May return fewer than n if the
+ * windows can't hold them at minGap spacing.
+ */
+function distributeSlots(n, windows, minGap) {
+  if (n <= 0 || windows.length === 0) return []
+
+  const totalCap = windows.reduce((s, w) => s + windowCapacity(w, minGap), 0)
+  n = Math.min(n, totalCap)
+
+  // Proportional allocation (largest remainder), capped per window.
+  const lens   = windows.map(w => Math.max(1, w.end - w.start))
+  const sumLen = lens.reduce((a, b) => a + b, 0)
+  const raw    = lens.map(l => (n * l) / sumLen)
+  const counts = raw.map((r, i) => Math.min(Math.floor(r), windowCapacity(windows[i], minGap)))
+  let left = n - counts.reduce((a, b) => a + b, 0)
+  const order = raw.map((r, i) => [r - Math.floor(r), i]).sort((a, b) => b[0] - a[0]).map(([, i]) => i)
+  while (left > 0) {
+    let placed = false
+    for (const i of order) {
+      if (left > 0 && counts[i] < windowCapacity(windows[i], minGap)) { counts[i]++; left--; placed = true }
+    }
+    if (!placed) break
+  }
+
+  const slots = []
+  let carry = 0
+  for (let i = 0; i < windows.length; i++) {
+    const w     = windows[i]
+    const gap   = windowGap(w, minGap)
+    const prev  = slots.length ? slots[slots.length - 1] : -Infinity
+    const start = Math.max(w.start, prev + minGap)
+    let k = counts[i] + carry
+    carry = 0
+    if (k === 0) continue
+    if (start > w.end) { carry = k; continue }
+    const cap = Math.floor((w.end - start) / gap) + 1
+    if (k > cap) { carry = k - cap; k = cap }
+    if (k === 1) {
+      slots.push(start)
+    } else {
+      for (let j = 0; j < k; j++) slots.push(Math.round(start + (j * (w.end - start)) / (k - 1)))
+    }
+  }
+  return slots
+}
+
+/**
+ * Gel slots for one pool of gels (regular or ultra).
+ * Quantity = ceil(totalCarbs / avg carbs per gel), capped by what fits.
+ */
+function buildGelSlots(totalCarbs, gels, windows, minGap) {
+  if (gels.length === 0 || totalCarbs <= 0) return []
+  const avgCarbs = gels.reduce((sum, g) => sum + g.carbs_per_unit, 0) / gels.length
+  return distributeSlots(Math.max(1, Math.ceil(totalCarbs / avgCarbs)), windows, minGap)
+}
+
+/**
+ * Slots for a mixed ultra gel + regular gel plan.
  *
- * Strategy: ultra gels anchor ~70% of carb target at 50-min intervals;
- * regular gels fill the remainder by slotting into the midpoints between
- * consecutive ultra gel slots, then continuing after the last ultra gel.
+ * Ultra gels cover ~70% of the carb target, regular gels the rest. All slots
+ * are laid out together at regular-gel spacing, then the ultra gels take
+ * evenly spaced positions in that sequence (at least ultra min_interval apart)
+ * and regular gels fill the slots in between.
  *
  * Returns { ultraSlots, regSlots } — both as arrays of minute values.
  */
-function buildMixedGelSlots(totalCarbs, ultraGels, regularGels, totalDurationMinutes, timingRules, ultraGelRules, firstIntakeOverride = null) {
-  const firstIntake   = firstIntakeOverride ?? getFirstIntakeMin(totalDurationMinutes)
-  const ultraInterval = ultraGelRules.interval_min          // 50 min
-  const minGap        = timingRules.during.min_interval_min // 20 min
-  const regInterval   = timingRules.during.interval_min     // 30 min
+function buildMixedGelSlots(totalCarbs, ultraGels, regularGels, windows, timingRules, ultraGelRules) {
+  const minGap      = timingRules.during.min_interval_min
+  const ultraGap    = ultraGelRules.min_interval_min
+  const avgUltra    = ultraGels.reduce((s, g) => s + g.carbs_per_unit, 0) / ultraGels.length
+  const avgReg      = regularGels.reduce((s, g) => s + g.carbs_per_unit, 0) / regularGels.length
 
-  const avgUltraCarbs = ultraGels.reduce((s, g) => s + g.carbs_per_unit, 0) / ultraGels.length
-  const avgRegCarbs   = regularGels.reduce((s, g) => s + g.carbs_per_unit, 0) / regularGels.length
+  const ultraCap    = windows.reduce((s, w) => s + windowCapacity(w, ultraGap), 0)
+  const ultraWanted = Math.max(1, Math.min(Math.ceil((totalCarbs * 0.70) / avgUltra), ultraCap))
+  const regWanted   = Math.max(0, Math.ceil((totalCarbs - ultraWanted * avgUltra) / avgReg))
 
-  // Ultra gels cover ~70% of total carbs
-  const ultraTarget   = totalCarbs * 0.70
-  const maxUltraSlots = Math.floor((totalDurationMinutes - 1 - firstIntake) / ultraInterval) + 1
-  const ultraCount    = Math.max(1, Math.min(Math.ceil(ultraTarget / avgUltraCarbs), maxUltraSlots))
+  const all = distributeSlots(ultraWanted + regWanted, windows, minGap)
 
-  const ultraSlots = Array.from({ length: ultraCount }, (_, i) =>
-    Math.round(firstIntake + i * ultraInterval)
-  ).filter(t => t < totalDurationMinutes)
-
-  // Remaining carbs go to regular gels
-  const ultraCarbs      = ultraSlots.length * avgUltraCarbs
-  let remainingCarbs    = Math.max(0, totalCarbs - ultraCarbs)
-  const regSlots        = []
-
-  // First: fill midpoints between consecutive ultra slots
-  for (let i = 0; i < ultraSlots.length - 1 && remainingCarbs > 0; i++) {
-    const mid = Math.round((ultraSlots[i] + ultraSlots[i + 1]) / 2)
-    if (mid - ultraSlots[i] >= minGap && ultraSlots[i + 1] - mid >= minGap) {
-      regSlots.push(mid)
-      remainingCarbs -= avgRegCarbs
-    }
-  }
-
-  // Then: continue after the last ultra slot at regInterval spacing
-  if (remainingCarbs > 0) {
-    const lastUltra = ultraSlots.length > 0 ? ultraSlots[ultraSlots.length - 1] : firstIntake - regInterval
-    let regT = lastUltra + regInterval
-    while (regT < totalDurationMinutes && remainingCarbs > 0) {
-      regSlots.push(regT)
-      remainingCarbs -= avgRegCarbs
-      regT += regInterval
-    }
+  const ultraSlots = []
+  const regSlots   = []
+  const n          = all.length
+  const ultraCount = Math.min(ultraWanted, n)
+  const ultraIdx   = new Set(
+    ultraCount <= 1 ? [0] : Array.from({ length: ultraCount }, (_, i) => Math.round((i * (n - 1)) / (ultraCount - 1)))
+  )
+  for (let i = 0; i < n; i++) {
+    const t = all[i]
+    const lastUltra = ultraSlots.length ? ultraSlots[ultraSlots.length - 1] : -Infinity
+    if (ultraIdx.has(i) && t - lastUltra >= ultraGap) ultraSlots.push(t)
+    else regSlots.push(t)
   }
 
   return { ultraSlots, regSlots }

@@ -185,19 +185,19 @@ function goalTimePage(race, m) {
   const splits = triSplits(race, m)
   const { events, gelCount } = scheduleFor(t, splits)
   const inRace = events.filter(e => e.t >= 0 && e.t < m)
-  // Triathlon: per-leg carbohydrate at the hourly target. The engine's
-  // gel-by-gel triathlon timings are not published (they bunch gels at T2 and
-  // leave the end of the run unfuelled — reported for a fix in the planner).
+  const inRaceGels = inRace.filter(e => /gel/.test(e.product.type))
+  // Triathlon: summarise the engine's gel schedule by leg.
+  const legOf = tm => !splits ? null : tm < splits.swim ? 'swim' : tm < splits.swim + splits.bike ? 'bike' : 'run'
   const legs = splits ? [
-    { leg: 'Swim', min: splits.swim, carbs: 0, text: 'Nothing; start the swim fuelled from your pre-race meal and bar.' },
-    { leg: 'Bike', min: splits.bike, carbs: Math.round(t.carb_per_hour * splits.bike / 60 / 5) * 5 },
-    { leg: 'Run', min: splits.run, carbs: Math.round(t.carb_per_hour * splits.run / 60 / 5) * 5 },
-  ] : null
-  const gelsFor = g => {
-    const n = Math.max(1, Math.round(g / 26)), u = Math.max(1, Math.round(g / 65))
-    return n === 1 ? 'about 1 standard gel (25–27 g)'
-      : `about ${n} standard gels (25–27 g)${g >= 120 ? ` or ${u} Ultra Gels (65 g)` : ''}, spread evenly`
-  }
+    { leg: 'Swim', key: 'swim', min: splits.swim },
+    { leg: 'Bike', key: 'bike', min: splits.bike },
+    { leg: 'Run', key: 'run', min: splits.run },
+  ].map(l => {
+    const gels = inRaceGels.filter(e => legOf(e.t) === l.key)
+    return { ...l, gels, carbs: gels.reduce((n, e) => n + (e.product.carbs_per_unit ?? 0), 0) }
+  }) : null
+  const gelWord = n => `${n} gel${n === 1 ? '' : 's'}`
+  const legGels = l => l.gels.length ? `${gelWord(l.gels.length)} (${l.carbs} g), ${l.gels.length === 1 ? `at ${h(l.gels[0].t)}` : `${h(l.gels[0].t)} to ${h(l.gels.at(-1).t)}`}` : 'Nothing'
   const label = timeLabel(m)
   const path = timeUrl(race, m)
   const title = `${race.name} in ${label}: carbs, gels, sodium and fluid per hour | Lecka`
@@ -219,7 +219,7 @@ function goalTimePage(race, m) {
 
   const answer = noCarbs
     ? `For a ${race.long} in ${label}, you don't need carbohydrate during the race: at this length a normal pre-race meal covers your energy, and a carbohydrate mouth rinse or a sip of sports drink is optional. Drink to thirst; the plan's guide is about ${about(t.fluid_ml_per_hour)} ml of fluid per hour with about ${about(t.sodium_per_hour)} mg of sodium.`
-    : `For a ${race.long} in ${label}${m >= 60 ? ` (${durationWords(m)})` : ''} at race pace, aim for about ${t.carb_per_hour} g of carbohydrate per hour (${t.total_carbs} g in total), about ${about(t.sodium_per_hour)} mg of sodium and ${about(t.fluid_ml_per_hour)} ml of fluid per hour in mild conditions. ${legs ? `Out of the water that is about ${legs[1].carbs} g on the bike and ${legs[2].carbs} g on the run. ` : gelCount === 1 ? `One gel covers that, at about ${h(inRace.find(e => /gel/.test(e.product.type))?.t ?? 20)}. ` : gelCount ? `The planner's default kit covers that with ${gelCount} gels, the first at about 20 minutes and the rest spaced evenly. ` : ''}${m >= 240 ? 'Drink to thirst rather than to a schedule.' : ''}`
+    : `For a ${race.long} in ${label}${m >= 60 ? ` (${durationWords(m)})` : ''} at race pace, aim for about ${t.carb_per_hour} g of carbohydrate per hour (${t.total_carbs} g in total), about ${about(t.sodium_per_hour)} mg of sodium and ${about(t.fluid_ml_per_hour)} ml of fluid per hour in mild conditions. ${legs ? `The planner's default kit covers that with ${gelWord(legs[1].gels.length)} on the bike and ${gelWord(legs[2].gels.length)} on the run, and nothing during the swim. ` : gelCount === 1 ? `One gel covers that, at about ${h(inRaceGels[0]?.t ?? 20)}. ` : gelCount ? `The planner's default kit covers that with ${gelCount} gels, the first at about ${h(inRaceGels[0].t)} and the last at ${h(inRaceGels.at(-1).t)}. ` : ''}${m >= 240 ? 'Drink to thirst rather than to a schedule.' : ''}`
 
   const faq = [
     [`How many carbs per hour do I need for a ${race.long} in ${label}?`,
@@ -228,9 +228,9 @@ function goalTimePage(race, m) {
         : `About ${t.carb_per_hour} g per hour, ${t.total_carbs} g in total. The planner sets carbohydrate mainly by how long you race (Jeukendrup 2014), then adjusts for effort, training level, climbing and age.${t.carb_per_hour > 60 ? ' Above about 60 g per hour, products that combine glucose and fructose are absorbed better.' : ''}`],
     [`How many gels do I need for a ${label} ${race.name.toLowerCase()}?`,
       legs && t.carb_per_hour > 0
-        ? `About ${t.total_carbs} g of carbohydrate in total: ${legs[1].carbs} g on the bike (${gelsFor(legs[1].carbs)}) and ${legs[2].carbs} g on the run (${gelsFor(legs[2].carbs)}). Nothing during the swim.`
+        ? `${gelCount} gels in the planner's default kit (${gelNames.join(', ')}): ${gelWord(legs[1].gels.length)} on the bike (${legs[1].carbs} g) and ${gelWord(legs[2].gels.length)} on the run (${legs[2].carbs} g), nothing during the swim. Other gels work too: divide your total carbohydrate (${t.total_carbs} g) by the carbs per gel.`
         : gelCount
-        ? `${gelCount === 1 ? 'One gel' : `${gelCount} gels`} in the planner's default kit (${gelNames.join(', ')}), taken ${inRace.filter(e => /gel/.test(e.product.type)).map(e => h(e.t)).join(', ')} after the start. Other gels work too: divide your total carbohydrate (${t.total_carbs} g) by the carbs per gel.`
+        ? `${gelCount === 1 ? 'One gel' : `${gelCount} gels`} in the planner's default kit (${gelNames.join(', ')}), taken ${inRaceGels.map(e => h(e.t)).join(', ')} after the start. Other gels work too: divide your total carbohydrate (${t.total_carbs} g) by the carbs per gel.`
         : `None. For this length, gels during the race aren't needed.`],
     [`How much sodium and fluid should I take per hour?`,
       `About ${about(t.sodium_per_hour)} mg of sodium and ${about(t.fluid_ml_per_hour)} ml of fluid per hour in mild conditions, for an average sweater. Sweat rate and sweat saltiness vary a lot between people (Baker 2017), so use this as a starting point. ${m >= 240 ? 'In races of 4 hours or more, drink to thirst: drinking more than you sweat is the main cause of dangerously low blood sodium, and extra salt does not prevent it (Hew-Butler et al. 2015; Hoffman & Stuempfle 2015).' : ''} Sodium has not been shown to prevent cramps (Schwellnus et al. 2011).`],
@@ -241,7 +241,7 @@ function goalTimePage(race, m) {
   ]
 
   const scheduleRows = events.map(e =>
-    `<tr><td>${esc(whenLabel(e.t, m))}</td><td><a href="${productUrl(e.product.id)}">${esc(e.product.name)}</a></td><td>${e.product.carbs_per_unit ?? '–'} g</td></tr>`).join('')
+    `<tr><td>${esc(whenLabel(e.t, m))}${e.t >= 0 && e.t < m && legOf(e.t) ? ` (${legOf(e.t)})` : ''}</td><td><a href="${productUrl(e.product.id)}">${esc(e.product.name)}</a></td><td>${e.product.carbs_per_unit ?? '–'} g</td></tr>`).join('')
 
   const siblings = race.times.map(x => x === m ? `<a aria-current="page"><b>${timeLabel(x)}</b></a>` : `<a href="${timeUrl(race, x)}">${timeLabel(x)}</a>`).join('')
 
@@ -258,14 +258,13 @@ function goalTimePage(race, m) {
 ${(t.warnings ?? []).map(w => `<p class="note">${esc(w.message)}</p>`).join('')}
 
 ${legs && t.carb_per_hour > 0 ? `<h2>Fuel by leg</h2>
-<p>Assumes splits of about ${h(splits.swim)} swim, ${h(splits.bike)} bike and ${h(splits.run)} run (transitions included), at ${t.carb_per_hour} g of carbohydrate per hour once you are out of the water. Many athletes take a little more on the bike, where eating is easiest, and less on the run.</p>
-<table><thead><tr><th>Leg</th><th>Time</th><th>Carbohydrate</th><th>For example</th></tr></thead><tbody>
-${legs.map(l => `<tr><td>${l.leg}</td><td>${h(l.min)}</td><td>${l.carbs ? `${l.carbs} g` : '–'}</td><td>${esc(l.text ?? gelsFor(l.carbs))}</td></tr>`).join('')}
-</tbody></table>
-<p><small>The <a href="${plannerUrl(race, m)}">planner</a> builds a minute-by-minute schedule from your own splits.</small></p>` : ''}
-${!legs && inRace.length ? `<h2>Fuel schedule</h2>
+<p>Assumes splits of about ${h(splits.swim)} swim, ${h(splits.bike)} bike and ${h(splits.run)} run (transitions included). Most of the fuel goes on the bike, where eating is easiest; the run gels continue to about 15 minutes from the finish.</p>
+<table><thead><tr><th>Leg</th><th>Time</th><th>Carbohydrate</th><th>Gels</th></tr></thead><tbody>
+${legs.map(l => `<tr><td>${l.leg}</td><td>${h(l.min)}</td><td>${l.carbs ? `${l.carbs} g` : '–'}</td><td>${esc(legGels(l))}</td></tr>`).join('')}
+</tbody></table>` : ''}
+${inRace.length ? `<h2>Fuel schedule</h2>
 <table><thead><tr><th>When</th><th>What</th><th>Carbs</th></tr></thead><tbody>${scheduleRows}</tbody></table>
-<p><small>Example kit from Lecka's range. Any gel works: match the carbohydrate, and take each one over a few minutes with water.</small></p>` : ''}
+<p><small>Example kit from Lecka's range. Any gel works: match the carbohydrate, and take each one over a few minutes with water.${legs ? ` The <a href="${plannerUrl(race, m)}">planner</a> rebuilds this from your own splits.` : ''}</small></p>` : ''}
 ${!inRace.length ? `<h2>What to take</h2>
 <p>Nothing during the race. Eat a normal carbohydrate meal 2–3 hours before, and have something with carbohydrate and protein after the finish${events.some(e => e.t >= m) ? `, such as an <a href="${productUrl(events.find(e => e.t >= m).product.id)}">${esc(events.find(e => e.t >= m).product.name)}</a>` : ''}.</p>` : ''}
 <h2>How the targets change</h2>
@@ -293,18 +292,7 @@ ${sourcesList(['jeukendrup2014', 'thomas2016', 'burke2019', ...(noCarbs ? ['cart
       mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
     },
   ]
-  if (legs && t.carb_per_hour > 0) {
-    jsonld.push({
-      '@context': 'https://schema.org', '@type': 'HowTo',
-      name: `Fuelling a ${race.long} in ${label}`,
-      description: answer,
-      totalTime: `PT${Math.floor(m / 60)}H${m % 60}M`,
-      step: [
-        { '@type': 'HowToStep', position: 1, name: 'Before the start', text: 'Eat a carbohydrate meal 2–3 hours before, and an energy bar or similar 60–90 minutes before the start.' },
-        ...legs.map((l, i) => ({ '@type': 'HowToStep', position: i + 2, name: `${l.leg} (${h(l.min)})`, text: l.carbs ? `Take about ${l.carbs} g of carbohydrate (${gelsFor(l.carbs)}) and drink to thirst.` : l.text })),
-      ],
-    })
-  } else if (inRace.length) {
+  if (inRace.length) {
     jsonld.push({
       '@context': 'https://schema.org', '@type': 'HowTo',
       name: `Fuelling a ${race.long} in ${label}`,
