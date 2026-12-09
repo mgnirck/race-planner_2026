@@ -18,7 +18,7 @@ import { build } from 'vite'
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
-import { SITE, MCP_URL, STORE_URL, DEFAULT_INPUTS, RACES, SOURCES, DISCLAIMER, TRI_SPLITS } from './fuel/content.mjs'
+import { SITE, MCP_URL, STORE_URL, DEFAULT_INPUTS, RACES, SOURCES, DISCLAIMER, TRI_SPLITS, BLOG, blogKeysFor } from './fuel/content.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(ROOT, 'dist')
@@ -174,6 +174,12 @@ ${body}
 `
 }
 
+function furtherReading(keys) {
+  return `<h2>Further reading</h2>
+<p>From the Lecka Knowledge Hub:</p>
+<ul>${keys.map(k => `<li><a href="${BLOG[k].url}">${esc(BLOG[k].title)}</a></li>`).join('')}</ul>`
+}
+
 function sourcesList(keys) {
   return `<ol class="sources">${keys.map(k => `<li>${esc(SOURCES[k].cite)} <a href="${SOURCES[k].url}" rel="nofollow noopener">${SOURCES[k].url.includes('doi.org') ? 'DOI' : 'Source'}</a></li>`).join('')}</ol>`
 }
@@ -278,6 +284,8 @@ ${variants.map(v => `<tr><td>${esc(v.name)}</td><td>${v.t.carb_per_hour} g</td><
 <h2>Questions</h2>
 ${faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n')}
 
+${furtherReading(blogKeysFor(race.id, t.carb_per_hour))}
+
 <h2>Other ${esc(race.name.toLowerCase())} finish times</h2>
 <p class="pills">${siblings}</p>
 <p><a href="${raceUrl(race)}">All ${esc(race.name.toLowerCase())} targets</a> · <a href="/fuel">Other races</a></p>
@@ -335,6 +343,7 @@ ${rows.map(r => `<tr><td><a href="${timeUrl(race, r.m)}">${r.label}</a></td><td>
 <p><a class="cta" href="${plannerUrl(race, rows[Math.floor(rows.length / 2)].m)}">Plan your own ${esc(race.name.toLowerCase())} →</a></p>
 <h2>Method</h2>
 <p>Carbohydrate per hour depends mainly on race duration (Jeukendrup 2014). Sodium follows fluid, at the sodium concentration of an average athlete's sweat (Baker 2017). In races of 4 hours or more, drink to thirst (Hew-Butler et al. 2015). <a href="/fuel/method">Full method and sources</a>.</p>
+${furtherReading(blogKeysFor(race.id, hi.t.carb_per_hour))}
 <p><a href="/fuel">Other races</a></p>
 `
   writePage(path, layout({
@@ -384,6 +393,7 @@ function methodPage() {
 <p>Sodium is fluid multiplied by the sodium concentration of sweat: 500 mg per litre for light sweaters, 700 for average and 1000 for salty sweaters, within the ranges reported by Baker (2017) and Barnes et al. (2019). Sodium supplements did little to prevent low blood sodium in a 161 km race, where avoiding overdrinking mattered most (Hoffman & Stuempfle 2015). The evidence that sodium during exercise improves performance is limited (McCubbin & Costa 2018), with one half-ironman trial showing a benefit (Del Coso et al. 2016). Sodium has not been shown to prevent cramps: in 210 Ironman triathletes, cramping was linked to faster racing and earlier cramps, not dehydration or blood sodium (Schwellnus et al. 2011).</p>
 <h2>Limits</h2>
 <p>These are population-based estimates for healthy adults. Individual sweat rate, gut tolerance and the conditions on the day matter more than any formula. Test your plan in training, and see a doctor or sports dietitian for medical questions.</p>
+${furtherReading(['carbTolerance', 'glucoseFructose', 'elevation', 'temperature', 'sweatRate'])}
 <h2>Sources</h2>
 ${sourcesList(Object.keys(SOURCES))}
 <p><a href="/fuel">Targets by race and finish time</a></p>

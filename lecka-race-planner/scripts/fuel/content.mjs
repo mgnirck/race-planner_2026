@@ -123,3 +123,26 @@ export const SOURCES = {
 }
 
 export const DISCLAIMER = 'General guidance for healthy adults, not medical advice. Needs vary with your body, training and the day: test any fuelling plan in training before race day, and talk to a doctor or registered sports dietitian if you have a medical condition, are pregnant, or have had stomach problems or low blood sodium in a race.'
+
+// Educational Knowledge Hub articles on getlecka.com, linked from the fuel
+// pages by topic (internal links help Google find and index them).
+const HUB = `${STORE_URL}/blogs/knowledge-hub`
+export const BLOG = {
+  trail50k:        { title: 'How to fuel for a 50K trail race: nutrition plan by terrain and elevation', url: `${HUB}/how-to-fuel-for-a-50k-trail-race-complete-nutrition-plan-by-terrain-elevation` },
+  elevation:       { title: 'Elevation gain and nutrition needs', url: `${HUB}/how-elevation-gain-changes-nutrition-needs` },
+  temperature:     { title: 'How race temperature influences nutrition needs', url: `${HUB}/how-race-temperature-influences-nutrition-needs` },
+  sweatRate:       { title: 'Understanding sweat rate in runners', url: `${HUB}/understanding-sweat-rate-in-runners-why-it-matters-and-how-to-optimize-hydration` },
+  carbTolerance:   { title: 'Understanding carbohydrate tolerance in runners', url: `${HUB}/understanding-carbohydrate-tolerance-in-runners-a-key-to-endurance-performance` },
+  glucoseFructose: { title: 'Glucose to fructose ratio for endurance athletes: 2:1 vs 1:0.8', url: `${HUB}/why-the-glucose-fructose-ratio-matters-for-endurance-athletes-2` },
+}
+
+/** Which articles to suggest for a race (most specific first). */
+export function blogKeysFor(raceId, carbPerHour = null) {
+  const keys = []
+  if (raceId === 'ultra_50k') keys.push('trail50k')
+  if (raceId === 'ultra_50k' || raceId === 'ultra_100k' || raceId === 'cycling') keys.push('elevation')
+  if (carbPerHour === null || carbPerHour > 0) keys.push('carbTolerance')
+  if (carbPerHour === null || carbPerHour > 60) keys.push('glucoseFructose')
+  keys.push('temperature', 'sweatRate')
+  return keys
+}
