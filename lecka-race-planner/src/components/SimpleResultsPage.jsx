@@ -315,6 +315,14 @@ export default function SimpleResultsPage({ targets, selection, form, onBack }) 
         gel_count:         gelCount,
         athlete_profile:   'intermediate',
         gender:            form.gender ?? null,
+        fuelling_style:    form.fuelling_style,
+        distance_km:       parseFloat(form.custom_km) || null,
+        product_schedule:  leckaSelection.map(i => ({
+          name:           i.product.name,
+          quantity:       i.quantity,
+          carbs_per_unit: i.product.carbs_per_unit ?? null,
+          timing_minutes: i.timing_minutes ?? [],
+        })),
       }),
     })
       .then(r => r.ok ? r.json() : null)

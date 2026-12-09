@@ -1442,11 +1442,26 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
   )
 
   // Pro coach copy — only for live plans, not public/shared views
+  const proCoachCacheKeyRef = useRef(null)
   useEffect(() => {
     if (isPublicView) return
     setProCoachLoading(true)
     setProCoachFailed(false)
-    const cacheKey = `lecka_pro_coach_${targets.race_type}_${targets.total_duration_minutes}_${targets.conditions}_${form.athlete_profile ?? ''}`
+    const distance_km = parseFloat(form.custom_km) || null
+    const product_schedule = effectiveSelection.map(s => ({
+      name:           s.product.name,
+      quantity:       s.quantity,
+      carbs_per_unit: s.product.carbs_per_unit ?? null,
+      timing_minutes: s.timing_minutes ?? [],
+    }))
+    // Key on everything the notes describe — race_type/duration alone let two
+    // different plans (other distance, kit or style) share cached notes.
+    const cacheKey = 'lecka_pro_coach_v2_' + JSON.stringify([
+      targets.race_type, targets.total_duration_minutes, targets.conditions, targets.effort,
+      form.athlete_profile ?? '', form.fuelling_style ?? '', distance_km, targets.carb_per_hour,
+      product_schedule.map(p => [p.name, p.quantity, p.timing_minutes.join(',')]),
+    ])
+    proCoachCacheKeyRef.current = cacheKey
     const cached = getProCoachFromCache(cacheKey)
     if (cached) {
       setProCoachCopy(cached.copy ?? null)
@@ -1493,7 +1508,8 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
         swim_minutes:      form.swim_minutes,
         bike_minutes:      form.bike_minutes,
         run_minutes:       form.run_minutes,
-        selected_products: effectiveSelection.map(s => s.product.name),
+        distance_km,
+        product_schedule,
       }),
     })
       .then(r => r.ok ? r.json() : null)
@@ -1797,8 +1813,7 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
   }
 
   function retryCoach() {
-    const cacheKey = `lecka_pro_coach_${targets.race_type}_${targets.total_duration_minutes}_${targets.conditions}_${form.athlete_profile ?? ''}`
-    try { localStorage.removeItem(cacheKey) } catch {}
+    try { if (proCoachCacheKeyRef.current) localStorage.removeItem(proCoachCacheKeyRef.current) } catch {}
     setCoachRetryKey(k => k + 1)
   }
 
@@ -2500,7 +2515,7 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
 
         {/* Right column with tabs */}
         <PlanRightColumn
-          defaultTab={isPublicView ? 'timeline' : 'coach'}
+          defaultTab="timeline"
           tabs={[
             {
               key: 'timeline',

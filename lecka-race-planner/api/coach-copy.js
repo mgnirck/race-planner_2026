@@ -54,6 +54,98 @@ function isRateLimited(ip) {
   return false
 }
 
+// ── Plan facts shared by simple and pro prompts ───────────────────────────────
+// The model must only describe what is actually in the plan. Without the real
+// distance and schedule it invents km markers and products (e.g. gels "at km 70"
+// on a 42 km race, or a drink mix the plan doesn't contain).
+
+const RACE_LABELS = {
+  '5k': '5km road race', '10k': '10km road race',
+  'half_marathon': 'half marathon', 'marathon': 'marathon',
+  'ultra_50k': '50km ultra', 'ultra_100k': '100km+ ultra',
+  'cycling': 'cycling event',
+  'triathlon_sprint': 'sprint triathlon', 'triathlon_olympic': 'Olympic-distance triathlon',
+  'triathlon_70_3': '70.3 triathlon', 'triathlon_140_6': 'Ironman',
+}
+
+function fmtClock(min) {
+  const h = Math.floor(min / 60)
+  const m = String(min % 60).padStart(2, '0')
+  return `${h}:${m}`
+}
+
+function fmtTiming(min, goalMinutes) {
+  if (min < 0) return `${-min} min before the start`
+  if (goalMinutes && min >= goalMinutes) return `${min - goalMinutes} min after the finish`
+  return fmtClock(min)
+}
+
+// Public endpoint: accept only the shape we expect, capped in size.
+function sanitizeSchedule(raw) {
+  if (!Array.isArray(raw)) return []
+  return raw.slice(0, 20).map(item => ({
+    name:     String(item?.name ?? '').replace(/[\r\n]+/g, ' ').slice(0, 80),
+    quantity: Math.max(0, Math.min(50, Math.round(Number(item?.quantity) || 0))),
+    carbs:    Number.isFinite(Number(item?.carbs_per_unit)) ? Math.round(Number(item.carbs_per_unit)) : null,
+    timings:  Array.isArray(item?.timing_minutes)
+      ? item.timing_minutes.map(Number).filter(Number.isFinite).map(Math.round).slice(0, 50)
+      : [],
+  })).filter(i => i.name && i.quantity > 0)
+}
+
+function buildPlanFactsBlock(input) {
+  const { goal_minutes, fuelling_style } = input
+  const distanceKm = Number(input.distance_km)
+  const schedule   = sanitizeSchedule(input.product_schedule)
+  const lines = []
+
+  lines.push(distanceKm > 0
+    ? `Course distance: ${Math.round(distanceKm * 10) / 10} km`
+    : 'Course distance: not provided')
+
+  if (schedule.length > 0) {
+    lines.push('', 'The complete product list and schedule (h:mm from the start). Nothing else is in this kit:')
+    for (const item of schedule) {
+      const carbs = item.carbs != null ? `, ${item.carbs}g carbs each` : ''
+      const times = item.timings.length
+        ? ` at ${item.timings.map(t => fmtTiming(t, goal_minutes)).join(', ')}`
+        : ''
+      lines.push(`- ${item.quantity}x ${item.name}${carbs}${times}`)
+    }
+  }
+
+  if (fuelling_style === 'drink_mix_base') {
+    lines.push('', 'The athlete said they would like a carb drink mix as their base. Lecka\'s drink mix is not available yet, so it is NOT in this kit: all race carbs in this plan come from the products above. Do not tell the athlete to start, sip or rely on a drink mix as part of this plan.')
+  }
+
+  lines.push(
+    '',
+    'Accuracy rules (always follow):',
+    '- Only mention products, quantities and times that appear in the list above. Do not invent products, drinks or extra intake.',
+    '- Give timing as time from the start (for example "at 1:17"), taken from the schedule above. Never give kilometre or mile markers.',
+  )
+  if (distanceKm > 0) {
+    lines.push(`- The race is ${Math.round(distanceKm * 10) / 10} km long. Never mention a distance beyond that.`)
+  }
+
+  return lines.join('\n')
+}
+
+const SIMPLE_FORMAT = `Format: 3–4 short paragraphs. No bullet points. No headers. No
+markdown. Plain text only — the UI handles formatting. Each paragraph
+should cover one of: why the carb target is what it is, why the sodium
+target matters for these specific conditions, how to execute the timing
+on race day, one honest note about what commonly goes wrong and how
+to avoid it. Total length: 120–180 words. Do not mention Lecka by name
+— the athlete already knows whose plan this is.`
+
+// Pro length and layout are set in buildProCoachPrompt; keep this generic so
+// the two never contradict each other.
+const PRO_FORMAT = `Plain text only — no markdown, bullet points or headers; the UI
+handles formatting. Follow the length and section layout given in the
+request exactly. Do not mention Lecka by name — the athlete already
+knows whose plan this is.`
+
 // ── Simple mode prompt builder ────────────────────────────────────────────────
 
 function buildCoachPrompt(input) {
@@ -67,16 +159,7 @@ function buildCoachPrompt(input) {
   const m = goal_minutes % 60
   const goalTime = h > 0 ? `${h}h${m > 0 ? ` ${m}min` : ''}` : `${m}min`
 
-  const raceLabels = {
-    '5k':              '5km road race',
-    '10k':             '10km road race',
-    'half_marathon':   'half marathon',
-    'marathon':        'marathon',
-    'ultra_50k':       '50km ultra',
-    'ultra_100k':      '100km+ ultra',
-    'triathlon_70_3':  '70.3 triathlon',
-    'triathlon_140_6': 'Ironman',
-  }
+  const raceLabels = RACE_LABELS
 
   const conditionLabels = {
     cool:  'cool conditions (under 15°C)',
@@ -102,6 +185,7 @@ Fluid target: ${fluid_ml_per_hour}ml per hour
 Gels in plan: ${gel_count}
 Athlete profile: ${athlete_profile ?? 'intermediate'}
 Gender: ${gender ?? 'not specified'}
+${buildPlanFactsBlock(input)}
 ${triathlonBlock}
 Write 3–4 paragraphs explaining why this plan is right for this athlete and these conditions. Be specific to the numbers above.`
 }
@@ -114,19 +198,13 @@ function buildProCoachPrompt(input) {
     sodium_per_hour, fluid_ml_per_hour, total_carbs, total_sodium,
     gel_count, elevation_tier, elevation_gain_m, athlete_profile,
     gender, weight_kg, caffeine_ok, has_addons, addon_carbs_ph,
-    fuelling_style, selected_products,
   } = input
 
   const h = Math.floor(goal_minutes / 60)
   const m = goal_minutes % 60
   const goalTime = h > 0 ? `${h}h${m > 0 ? ` ${m}min` : ''}` : `${m}min`
 
-  const raceLabels = {
-    '5k': '5km road race', '10k': '10km road race',
-    'half_marathon': 'half marathon', 'marathon': 'marathon',
-    'ultra_50k': '50km ultra', 'ultra_100k': '100km+ ultra',
-    'triathlon_70_3': '70.3 triathlon', 'triathlon_140_6': 'Ironman',
-  }
+  const raceLabels = RACE_LABELS
 
   const conditionLabels = {
     cool: 'cool (under 15°C)', mild: 'mild (15–20°C)',
@@ -167,11 +245,10 @@ Nutrition targets:
 - Sodium: ${sodium_per_hour}mg/hour (${total_sodium}mg total)
 - Fluid: ${fluid_ml_per_hour}ml/hour
 - Gels in plan: ${gel_count}
-- Products: ${selected_products?.join(', ') ?? 'not specified'}
-- Fuelling style: ${fuelling_style ?? 'gels only'}
+${buildPlanFactsBlock(input)}
 ${addonNote}
 ${triathlonBlock}
-Write 4–5 paragraphs of coach notes. Be specific to this athlete's exact combination of variables — explain why their targets are what they are and how the different factors interact. Reference their actual numbers. Include one paragraph specifically on execution — the most important timing or pacing cue for this race and conditions.
+Write 4–5 paragraphs of coach notes. Be specific to this athlete's exact combination of variables — explain why their targets are what they are and how the different factors interact. Reference their actual numbers. Include one paragraph specifically on execution — the most important timing or pacing cue for this race and conditions, using the times from the schedule.
 
 Then write a separate "Watch out for" section: 2–3 sentences on the one or two most likely failure modes for this specific plan. Be direct and specific — not generic warnings. Reference their actual race, conditions, and profile.
 
@@ -432,7 +509,8 @@ export default async function handler(req, res) {
 
   try {
     const controller = new AbortController()
-    const timeout    = setTimeout(() => controller.abort(), 8000)
+    // Pro copy is ~900 tokens; 8s aborted too often. Function maxDuration is 25s.
+    const timeout    = setTimeout(() => controller.abort(), isPro ? 20000 : 8000)
 
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method:  'POST',
@@ -460,13 +538,7 @@ should come through without needing to be stated explicitly. Write like
 a knowledgeable friend who trains hard, eats well, and genuinely wants
 you to have a good race.
 
-Format: 3–4 short paragraphs. No bullet points. No headers. No
-markdown. Plain text only — the UI handles formatting. Each paragraph
-should cover one of: why the carb target is what it is, why the sodium
-target matters for these specific conditions, how to execute the timing
-on race day, one honest note about what commonly goes wrong and how
-to avoid it. Total length: 120–180 words. Do not mention Lecka by name
-— the athlete already knows whose plan this is.
+${isPro ? PRO_FORMAT : SIMPLE_FORMAT}
 
 ${SODIUM_GUARDRAILS}`,
         messages: [
