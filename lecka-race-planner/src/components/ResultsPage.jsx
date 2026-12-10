@@ -475,26 +475,55 @@ function WarningBox({ warnings }) {
   )
 }
 
+// ── TargetsBar ────────────────────────────────────────────────────────────────
+// One compact row: hourly target per nutrient, and underneath what the plan
+// actually provides (coloured by how close it is to the target).
+function TargetsBar({ tiles }) {
+  return (
+    <div className="flex divide-x divide-gray-100 rounded-2xl border border-gray-100 bg-white">
+      {tiles.map(m => (
+        <div key={m.label} className="flex-1 min-w-0 px-2 py-2.5 text-center">
+          <p className="text-[10px] font-semibold uppercase tracking-[.06em] text-gray-400 truncate">{m.label}</p>
+          <p className="text-lg font-bold text-[#085041] leading-tight mt-0.5">
+            {m.value}<span className="text-xs font-normal text-[#0F6E56] ml-0.5">{m.unit}</span>
+          </p>
+          {m.coverage ? (
+            <span className={`inline-block mt-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full ${m.coverage.cls}`}
+                  title={m.coverage.title}>
+              {m.coverage.text}
+            </span>
+          ) : m.note ? (
+            <p className="mt-1 text-[10px] text-gray-400 leading-tight">{m.note}</p>
+          ) : null}
+          {m.modelNote && <p className="mt-1 text-[10px] text-gray-400 leading-tight">{m.modelNote}</p>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // ── NutritionSummary ──────────────────────────────────────────────────────────
 
 function nutritionStatusClass(provided, target) {
   if (!target) return 'bg-gray-50 text-gray-400'
   const r = provided / target
+  // Over-target checks come before the under-target ones: ">= 0.75" alone
+  // would otherwise catch every value above 1.1 and call it "slightly under".
   if (r >= 0.9 && r <= 1.1) return 'bg-green-50 text-green-600'
+  if (r > 1.3)               return 'bg-blue-100 text-blue-700'
+  if (r > 1.1)               return 'bg-blue-50 text-blue-500'
   if (r >= 0.75)             return 'bg-amber-50 text-amber-600'
-  if (r < 0.75)              return 'bg-red-50 text-red-500'
-  if (r <= 1.3)              return 'bg-blue-50 text-blue-500'
-  return 'bg-blue-100 text-blue-700'
+  return 'bg-red-50 text-red-500'
 }
 
 function nutritionStatusLabel(provided, target, t) {
   if (!target) return ''
   const r = provided / target
   if (r >= 0.9 && r <= 1.1) return t('nutrition.status.onTarget')
+  if (r > 1.3)               return t('nutrition.status.over')
+  if (r > 1.1)               return t('nutrition.status.slightlyOver')
   if (r >= 0.75)             return t('nutrition.status.slightlyUnder')
-  if (r < 0.75)              return t('nutrition.status.under')
-  if (r <= 1.3)              return t('nutrition.status.slightlyOver')
-  return t('nutrition.status.over')
+  return t('nutrition.status.under')
 }
 
 function NutritionSummary({ targets, provided, foundationTargets, addonCoverage, modelTargets = null }) {
@@ -1905,7 +1934,7 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
     ? (form.surface_type.charAt(0).toUpperCase() + form.surface_type.slice(1))
     : null
 
-  const [mobileTab, setMobileTab] = useState('products')
+  const [mobileTab, setMobileTab] = useState('timeline')
   const [sodiumCardDismissed, setSodiumCardDismissed] = useState(false)
   const htmlContent = useMemo(() => markdownToHtml(researchMarkdown), [])
 
@@ -2092,11 +2121,25 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
     <PreFuelSection targets={targets} form={form} />
   )
 
+  const coverageOf = (given, target, unit) => given > 0 ? {
+    text:  t('tiles.planGives', { value: `${given}${unit}` }),
+    cls:   nutritionStatusClass(given, target),
+    title: nutritionStatusLabel(given, target, t),
+  } : null
+  const modelNoteOf = (v, unit) => v != null ? t('nutrition.modelSuggested', { value: `${v}${unit}/h` }) : null
   const targetTiles = [
-    { value: targets.carb_per_hour,     unit: 'g',  label: t('tiles.carbsPerHour'),  sub: t('tiles.total', { value: `${targets.total_carbs}g` }),  modelValue: formModelTargets?.carb_per_hour },
-    { value: targets.sodium_per_hour,   unit: 'mg', label: t('tiles.sodiumPerHour'), sub: t('tiles.total', { value: `${targets.total_sodium}mg` }), modelValue: formModelTargets?.sodium_per_hour },
-    { value: targets.fluid_ml_per_hour, unit: 'ml', label: t('tiles.fluidPerHour'),  sub: null,                              modelValue: formModelTargets?.fluid_ml_per_hour },
+    { value: targets.carb_per_hour,     unit: 'g',  label: t('tiles.carbsPerHour'),
+      coverage: coverageOf(provided.carbs_per_hour_provided, targets.carb_per_hour, 'g'),
+      modelNote: modelNoteOf(formModelTargets?.carb_per_hour, 'g') },
+    { value: targets.sodium_per_hour,   unit: 'mg', label: t('tiles.sodiumPerHour'),
+      coverage: coverageOf(provided.sodium_per_hour_provided, targets.sodium_per_hour, 'mg'),
+      modelNote: modelNoteOf(formModelTargets?.sodium_per_hour, 'mg') },
+    { value: targets.fluid_ml_per_hour, unit: 'ml', label: t('tiles.fluidPerHour'),
+      note: t('nutrition.fluidNote'),
+      modelNote: modelNoteOf(formModelTargets?.fluid_ml_per_hour, 'ml') },
   ]
+  const aboveGuidelines = formModelTargets &&
+    (targets.carb_per_hour > 120 || targets.sodium_per_hour > 1800 || targets.fluid_ml_per_hour > 1500)
 
   const scienceTabContent = (
     <div
@@ -2138,16 +2181,13 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
       <div className="hidden lg:flex bg-[#48C4B0] px-5 py-3
                       items-start justify-between gap-4 flex-wrap">
         <div>
-          <p className="text-[10px] font-medium text-white/70 uppercase tracking-[.06em] mb-1">
-            {t('common:ui.proPlan')}
-          </p>
           <h1 className="text-base font-bold text-white leading-tight">{heroTitle}</h1>
           <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
             {(() => {
               const km = form.custom_race_km > 0
                 ? form.custom_race_km
                 : RACE_DISTANCE_KM[targets.race_type] ?? null
-              return km ? (
+              return km && !String(heroTitle).includes(String(km)) ? (
                 <span className="bg-black/15 text-white rounded-full px-2.5 py-0.5 text-[10px] font-medium">
                   {km} km
                 </span>
@@ -2228,34 +2268,6 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
         </div>
       </div>
 
-      {/* ── Desktop 3-stat strip ─────────────────────────────────────────────── */}
-      <div className="hidden lg:block border-b border-gray-100">
-        <div className="grid grid-cols-3 gap-3 px-5 py-4">
-          {targetTiles.map(m => (
-            <div key={m.label} className="rounded-xl bg-[#E1F5EE] px-4 py-3 text-center">
-              <p className="text-[10px] font-semibold uppercase tracking-[.07em] text-[#0F6E56] mb-1">
-                {m.label}
-              </p>
-              <p className="text-3xl font-bold text-[#085041] leading-none">
-                {m.value}
-                <span className="text-sm text-[#0F6E56] font-normal ml-0.5">{m.unit}</span>
-              </p>
-              {m.sub && (
-                <p className="text-[10px] text-[#0F6E56]/70 mt-1">{m.sub}</p>
-              )}
-              {m.modelValue != null && (
-                <p className="text-xs text-[#0F6E56]/70 mt-1">{t('nutrition.modelSuggested', { value: `${m.modelValue}${m.unit}/h` })}</p>
-              )}
-            </div>
-          ))}
-        </div>
-        {formModelTargets && (targets.carb_per_hour > 120 || targets.sodium_per_hour > 1800 || targets.fluid_ml_per_hour > 1500) && (
-          <p className="text-xs text-amber-600 text-center px-4 pb-2">
-            {t('nutrition.aboveGuidelines')}
-          </p>
-        )}
-      </div>
-
       {/* ── Mobile view (<1024px) ───────────────────────────────────────────── */}
       <div className="lg:hidden">
         {/* Nav */}
@@ -2279,51 +2291,13 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
 
         {/* Teal header */}
         <div className="bg-[#48C4B0] px-5 pt-4 pb-4">
-          <div className="flex items-center justify-between mb-3">
-            <span className="font-bold text-white text-base">lecka</span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCopyPlan}
-                className="w-8 h-8 flex items-center justify-center rounded-full bg-white/20 text-white text-xs hover:bg-white/30 transition-colors"
-                title={t('common:ui.copyPlan')}
-              >
-                📋
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadPdf}
-                disabled={pdfState === 'generating'}
-                className="w-8 h-8 flex items-center justify-center rounded-full bg-white/20 text-white text-xs hover:bg-white/30 transition-colors"
-                title={t('common:ui.downloadPdf')}
-              >
-                📄
-              </button>
-              <button
-                type="button"
-                onClick={() => { setMobileTab('order'); setTimeout(() => emailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100) }}
-                className="w-8 h-8 flex items-center justify-center rounded-full bg-white/20 text-white text-xs hover:bg-white/30 transition-colors"
-                title={t('common:ui.emailPlan')}
-              >
-                ✉️
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowShareModal(true)}
-                className="w-8 h-8 flex items-center justify-center rounded-full bg-white/20 text-white text-xs hover:bg-white/30 transition-colors"
-                title={t('common:ui.share')}
-              >
-                🔗
-              </button>
-            </div>
-          </div>
           <h1 className="text-xl font-bold text-white">{heroTitle}</h1>
           <p className="text-sm text-white/80 mt-1 flex flex-wrap items-center gap-1.5">
             {(() => {
               const km = form.custom_race_km > 0
                 ? form.custom_race_km
                 : RACE_DISTANCE_KM[targets.race_type] ?? null
-              return km ? (
+              return km && !String(heroTitle).includes(String(km)) ? (
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-black/15 text-white text-xs">
                   {km} km
                 </span>
@@ -2334,28 +2308,40 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
             </span>
             {conditionLabel && <span className="opacity-80">{conditionLabel}</span>}
           </p>
+          {/* Save & share — labelled, so nobody has to guess what an emoji does */}
+          <div className="flex items-center gap-1.5 mt-3">
+            {[
+              { key: 'copy',  label: copyPlanState === 'copied' ? t('action.copied') : t('action.copy'), onClick: handleCopyPlan },
+              { key: 'pdf',   label: pdfState === 'generating' ? t('action.preparing') : 'PDF', onClick: handleDownloadPdf, disabled: pdfState === 'generating' },
+              { key: 'email', label: t('action.email'), onClick: () => { setMobileTab('order'); setTimeout(() => emailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100) } },
+              { key: 'share', label: t('common:ui.share'), onClick: () => setShowShareModal(true) },
+            ].map(a => (
+              <button
+                key={a.key}
+                type="button"
+                onClick={a.onClick}
+                disabled={a.disabled}
+                className="px-3 h-8 rounded-full bg-white/20 text-white text-xs font-medium hover:bg-white/30 transition-colors disabled:opacity-50"
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Mobile target tiles */}
-        <div className="grid grid-cols-3 gap-2 px-5 py-3 bg-white border-b border-gray-100">
-          {targetTiles.map(m => (
-            <div key={m.label} className="rounded-xl bg-[#E1F5EE] px-2 py-2.5 text-center">
-              <p className="text-xl font-bold text-[#085041] leading-none">
-                {m.value}
-                <span className="text-xs text-[#0F6E56] font-normal ml-0.5">{m.unit}</span>
-              </p>
-              <p className="text-[9px] font-semibold uppercase tracking-[.05em] text-[#0F6E56] mt-1">
-                {m.label}
-              </p>
-            </div>
-          ))}
+        {/* Mobile targets (compact) */}
+        <div className="px-4 py-3 bg-white border-b border-gray-100">
+          <TargetsBar tiles={targetTiles} />
+          {aboveGuidelines && (
+            <p className="text-xs text-amber-600 mt-2">{t('nutrition.aboveGuidelines')}</p>
+          )}
         </div>
 
         {/* Mobile tabs */}
         <div className="sticky top-0 z-10 bg-white border-b border-gray-200 flex">
           {[
-            { key: 'products', label: t('tabs.products') },
             { key: 'timeline', label: t('tabs.timeline') },
+            { key: 'products', label: t('tabs.products') },
             { key: 'coach',    label: t('tabs.coachShort') },
             { key: 'prefuel',  label: t('tabs.prefuelShort') },
             { key: 'order',    label: t('tabs.order') },
@@ -2495,6 +2481,14 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
 
         {/* Left column */}
         <PlanLeftColumn>
+          {/* Targets + what the plan covers, right above the products */}
+          <section>
+            <TargetsBar tiles={targetTiles} />
+            {aboveGuidelines && (
+              <p className="text-xs text-amber-600 mt-2">{t('nutrition.aboveGuidelines')}</p>
+            )}
+          </section>
+
           {/* What to take */}
           <section>
             <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-2">

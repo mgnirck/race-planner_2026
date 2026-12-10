@@ -200,9 +200,6 @@ export default function PlanProductEditor({
     <div className="space-y-4">
       {/* Lecka products */}
       <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-2">
-          {t('common:ui.pedLecka')}
-        </p>
         <div>
           {activeLeckaProducts.map(product => (
             <div key={product.id}

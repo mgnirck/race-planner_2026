@@ -4,7 +4,9 @@ import { isEmbedded } from '../embed.js'
 
 const TEAL = '#1D9E75'
 
-export default function FeedbackWidget() {
+// liftOnMobile: on pages with a sticky bottom bar (the plan page's Buy button),
+// sit above it on small screens instead of covering it.
+export default function FeedbackWidget({ liftOnMobile = false }) {
   const { t } = useTranslation('common')
   const [open, setOpen]           = useState(false)
   const [message, setMessage]     = useState('')
@@ -80,7 +82,7 @@ export default function FeedbackWidget() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label={t('feedback.sendFeedback')}
-        className="fixed bottom-5 right-5 z-50 flex items-center gap-2 px-4 py-2.5 rounded-full shadow-lg text-white text-sm font-semibold transition-transform hover:scale-105 active:scale-95"
+        className={`fixed ${liftOnMobile ? 'bottom-24 lg:bottom-5' : 'bottom-5'} right-5 z-50 flex items-center gap-2 px-4 py-2.5 rounded-full shadow-lg text-white text-sm font-semibold transition-transform hover:scale-105 active:scale-95`}
         style={{ background: TEAL }}
       >
         {/* Chat bubble icon */}

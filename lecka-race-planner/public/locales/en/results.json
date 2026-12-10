@@ -248,6 +248,7 @@
   "tiles.carbsPerHour": "carbs / hour",
   "tiles.sodiumPerHour": "sodium / hour",
   "tiles.fluidPerHour": "fluid / hour",
+  "tiles.planGives": "plan: {{value}}",
   "tiles.total": "{{value}} total",
   "header.target": "Target {{time}}",
   "header.daysToGo": "{{count}}d to go",

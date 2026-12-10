@@ -248,6 +248,7 @@
   "tiles.carbsPerHour": "carb / giờ",
   "tiles.sodiumPerHour": "natri / giờ",
   "tiles.fluidPerHour": "nước / giờ",
+  "tiles.planGives": "kế hoạch: {{value}}",
   "tiles.total": "tổng {{value}}",
   "header.target": "Mục tiêu {{time}}",
   "header.daysToGo": "còn {{count}} ngày",

@@ -94,7 +94,7 @@ export default function App() {
     return <><CheckpointPage planId={planId} /><FeedbackWidget /></>
   }
   if (PATH.startsWith('/plan/')) {
-    return <><PlanViewPage /><FeedbackWidget /></>
+    return <><PlanViewPage /><FeedbackWidget liftOnMobile /></>
   }
 
   // Standalone homepage — only when not in Shopify embed
@@ -153,7 +153,7 @@ export default function App() {
             window.location.replace('/planner/pro')
           }}
         />
-        <FeedbackWidget />
+        <FeedbackWidget liftOnMobile />
       </>
     )
   }
