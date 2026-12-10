@@ -475,6 +475,60 @@ function WarningBox({ warnings }) {
   )
 }
 
+// ── SaveShareMenu ─────────────────────────────────────────────────────────────
+// One "Save & share" button instead of four (Copy, PDF, Email, Share).
+function SaveShareMenu({ label, items, buttonClassName, align = 'right' }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
+    const onKey  = e => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('touchstart', onDown, { passive: true })
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('touchstart', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(o => !o)}
+        className={buttonClassName}
+      >
+        {label}
+        <svg className={`w-3 h-3 ml-1 inline transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+        </svg>
+      </button>
+      {open && (
+        <div role="menu"
+             className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} mt-2 w-56 z-30 bg-white rounded-xl shadow-lg border border-gray-100 py-1`}>
+          {items.map(item => (
+            <button
+              key={item.key}
+              type="button"
+              role="menuitem"
+              disabled={item.disabled}
+              onClick={() => { setOpen(false); item.onClick() }}
+              className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-sm text-[#1B1B1B] hover:bg-gray-50 disabled:opacity-50"
+            >
+              <span className="w-5 text-center" aria-hidden="true">{item.icon}</span>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── TargetsBar ────────────────────────────────────────────────────────────────
 // One compact row: hourly target per nutrient, and underneath what the plan
 // actually provides (coloured by how close it is to the target).
@@ -1942,24 +1996,20 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
 
   const orderSection = (
     <>
-      {/* Region picker */}
-      <div className="flex gap-2 flex-wrap">
-        {Object.entries(regionsConfig).map(([key, cfg]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => handleRegionChange(key)}
-            className={[
-              'px-3 py-1.5 rounded-full border-2 text-xs font-medium transition-colors',
-              region === key
-                ? 'border-[#48C4B0] bg-[#48C4B0] text-white'
-                : 'border-gray-200 bg-white text-[#1B1B1B] hover:border-[#48C4B0]',
-            ].join(' ')}
-          >
-            {t(`common:region.${key}`, { defaultValue: cfg.label })}
-          </button>
-        ))}
-      </div>
+      {/* Region: picked in step 1 of the form, so a small select is enough here */}
+      <label className="flex items-center gap-2 text-sm text-gray-500 mb-3">
+        <span>{t('region.shopIn')}</span>
+        <select
+          value={region ?? ''}
+          onChange={e => handleRegionChange(e.target.value)}
+          className="flex-1 min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm font-medium text-[#1B1B1B] focus:border-[#48C4B0] focus:outline-none"
+        >
+          {region == null && <option value="" disabled>{t('region.selectPlaceholder')}</option>}
+          {Object.entries(regionsConfig).map(([key, cfg]) => (
+            <option key={key} value={key}>{t(`common:region.${key}`, { defaultValue: cfg.label })}</option>
+          ))}
+        </select>
+      </label>
 
       {region == null ? (
         <div className="border-2 border-gray-100 rounded-2xl p-5 text-center text-sm text-gray-500">
@@ -2121,6 +2171,18 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
     <PreFuelSection targets={targets} form={form} />
   )
 
+  const saveShareItems = (onEmail) => [
+    { key: 'pdf',   icon: '📄', label: t('common:ui.downloadPdf'), onClick: handleDownloadPdf, disabled: pdfState === 'generating' },
+    { key: 'email', icon: '✉️', label: t('common:ui.emailPlan'),   onClick: onEmail },
+    { key: 'share', icon: '🔗', label: t('common:ui.shareMyPlan'), onClick: () => setShowShareModal(true) },
+    { key: 'copy',  icon: '📋', label: t('common:ui.copyPlan'),    onClick: handleCopyPlan },
+  ]
+  // The menu button doubles as the status line for copy / PDF
+  const saveShareLabel =
+    copyPlanState === 'copied'   ? t('action.copied')
+    : pdfState === 'generating'  ? t('action.preparing')
+    : t('action.saveShare')
+
   const coverageOf = (given, target, unit) => given > 0 ? {
     text:  t('tiles.planGives', { value: `${given}${unit}` }),
     cls:   nutritionStatusClass(given, target),
@@ -2225,35 +2287,11 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
           </div>
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0 mt-0.5">
-          <button
-            type="button"
-            onClick={handleCopyPlan}
-            className="bg-white/20 hover:bg-white/30 border-none rounded-lg px-2.5 py-1.5 text-white text-xs transition-colors"
-          >
-            {copyPlanState === 'copied' ? t('action.copied') : t('action.copy')}
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadPdf}
-            disabled={pdfState === 'generating'}
-            className="bg-white/20 hover:bg-white/30 border-none rounded-lg px-2.5 py-1.5 text-white text-xs transition-colors disabled:opacity-50"
-          >
-            {pdfState === 'generating' ? t('action.preparing') : pdfState === 'error' ? t('action.retry') : t('common:ui.downloadPdf')}
-          </button>
-          <button
-            type="button"
-            onClick={() => emailRef.current?.scrollIntoView({ behavior: 'smooth' })}
-            className="bg-white/20 hover:bg-white/30 border-none rounded-lg px-2.5 py-1.5 text-white text-xs transition-colors"
-          >
-            {t('action.email')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowShareModal(true)}
-            className="bg-white/20 hover:bg-white/30 border-none rounded-lg px-2.5 py-1.5 text-white text-xs transition-colors"
-          >
-            {t('common:ui.share')}
-          </button>
+          <SaveShareMenu
+            label={saveShareLabel}
+            items={saveShareItems(() => emailRef.current?.scrollIntoView({ behavior: 'smooth' }))}
+            buttonClassName="bg-white/20 hover:bg-white/30 border-none rounded-lg px-3 py-1.5 text-white text-xs font-medium transition-colors"
+          />
           {regionType === 'international' ? (
             <a href="https://www.getlecka.com" target="_blank" rel="noopener noreferrer"
                className="bg-[#F64866] hover:bg-[#e03558] rounded-lg px-3 py-1.5 text-white text-xs font-semibold transition-colors">
@@ -2308,24 +2346,13 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
             </span>
             {conditionLabel && <span className="opacity-80">{conditionLabel}</span>}
           </p>
-          {/* Save & share — labelled, so nobody has to guess what an emoji does */}
-          <div className="flex items-center gap-1.5 mt-3">
-            {[
-              { key: 'copy',  label: copyPlanState === 'copied' ? t('action.copied') : t('action.copy'), onClick: handleCopyPlan },
-              { key: 'pdf',   label: pdfState === 'generating' ? t('action.preparing') : 'PDF', onClick: handleDownloadPdf, disabled: pdfState === 'generating' },
-              { key: 'email', label: t('action.email'), onClick: () => { setMobileTab('order'); setTimeout(() => emailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100) } },
-              { key: 'share', label: t('common:ui.share'), onClick: () => setShowShareModal(true) },
-            ].map(a => (
-              <button
-                key={a.key}
-                type="button"
-                onClick={a.onClick}
-                disabled={a.disabled}
-                className="px-3 h-8 rounded-full bg-white/20 text-white text-xs font-medium hover:bg-white/30 transition-colors disabled:opacity-50"
-              >
-                {a.label}
-              </button>
-            ))}
+          <div className="mt-3">
+            <SaveShareMenu
+              align="left"
+              label={saveShareLabel}
+              items={saveShareItems(() => { setMobileTab('order'); setTimeout(() => emailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100) })}
+              buttonClassName="px-3.5 h-8 rounded-full bg-white/20 text-white text-xs font-medium hover:bg-white/30 transition-colors"
+            />
           </div>
         </div>
 
@@ -2540,18 +2567,6 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
             />
           </div>
 
-          {/* Share button */}
-          <button
-            type="button"
-            onClick={() => setShowShareModal(true)}
-            className="flex items-center justify-center gap-2 w-full min-h-[44px] border-2 border-gray-200 rounded-2xl text-sm font-semibold text-[#1B1B1B] hover:border-[#48C4B0] hover:text-[#48C4B0] transition-colors"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
-              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
-            </svg>
-            {t('common:ui.shareMyPlan')}
-          </button>
 
           {/* Footer links */}
           <div className="pt-4 border-t border-gray-100 space-y-2">
