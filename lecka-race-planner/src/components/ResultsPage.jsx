@@ -28,8 +28,11 @@ import { getRaceLabel, getEffortLabel, getConditionLabel, translateNote } from '
 import { formatAddonSummary } from '../engine/kit-calculator.js'
 import { getIntakeWindows } from '../engine/product-selector.js'
 import ShareModal from './ShareModal.jsx'
-import PlanLeftColumn from './PlanLeftColumn.jsx'
-import PlanRightColumn from './PlanRightColumn.jsx'
+import PlanSection from './plan/PlanSection.jsx'
+import SaveShareMenu from './plan/SaveShareMenu.jsx'
+import TargetsBar from './plan/TargetsBar.jsx'
+import { buildPlanSummary } from './plan/plan-summary.js'
+import { nutritionStatusClass, nutritionStatusLabel } from './plan/nutrition-status.js'
 import PlanProductEditor, { ADDON_CATALOG } from './PlanProductEditor.jsx'
 import GutTrainingTab from './GutTrainingTab.jsx'
 import PreFuelSection from './PreFuelSection.jsx'
@@ -142,42 +145,6 @@ function buildTimeline(selection, totalDuration) {
   }
   events.sort((a, b) => a.time - b.time)
   return events
-}
-
-// One plain sentence a first-timer can act on, e.g.
-// "1 bar before the start · 5 gels during the race, one every ~60 min · drink ~650 ml per hour"
-function summaryKind(product) {
-  const type = product?.type
-  if (type === 'gel' || type === 'ultra_gel' || type === 'variety_pack') return 'gel'
-  if (type === 'bar' || type === 'bar_variety_pack') return 'bar'
-  return 'item'
-}
-
-function buildPlanSummary(timeline, fluidPerHour, t) {
-  const countItems = events => {
-    const counts = { gel: 0, bar: 0, item: 0 }
-    for (const e of events) counts[summaryKind(e.product)]++
-    return ['gel', 'bar', 'item']
-      .filter(k => counts[k] > 0)
-      .map(k => t(`summary.${k}`, { count: counts[k] }))
-      .join(' + ')
-  }
-  const parts = []
-  const before = timeline.filter(e => e.phase === 'before')
-  const during = timeline.filter(e => e.phase === 'during')
-  if (before.length) parts.push(t('summary.before', { items: countItems(before) }))
-  if (during.length) {
-    let text = t('summary.during', { items: countItems(during) })
-    if (during.length >= 2) {
-      const gap = (during[during.length - 1].time - during[0].time) / (during.length - 1)
-      const rounded = Math.max(5, Math.round(gap / 5) * 5)
-      text += ', ' + t('summary.every', { min: rounded })
-    }
-    parts.push(text)
-  }
-  // Exact value: it sits right above the fluid tile, and two different numbers confuse
-  if (fluidPerHour > 0) parts.push(t('summary.drink', { ml: fluidPerHour }))
-  return parts
 }
 
 // Distribute addon quantities evenly across the race window (first at 20 min).
@@ -511,110 +478,7 @@ function WarningBox({ warnings }) {
   )
 }
 
-// ── SaveShareMenu ─────────────────────────────────────────────────────────────
-// One "Save & share" button instead of four (Copy, PDF, Email, Share).
-function SaveShareMenu({ label, items, buttonClassName, align = 'right' }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
-    const onKey  = e => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('touchstart', onDown, { passive: true })
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('touchstart', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen(o => !o)}
-        className={buttonClassName}
-      >
-        {label}
-        <svg className={`w-3 h-3 ml-1 inline transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-          <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
-        </svg>
-      </button>
-      {open && (
-        <div role="menu"
-             className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} mt-2 w-56 z-30 bg-white rounded-xl shadow-lg border border-gray-100 py-1`}>
-          {items.map(item => (
-            <button
-              key={item.key}
-              type="button"
-              role="menuitem"
-              disabled={item.disabled}
-              onClick={() => { setOpen(false); item.onClick() }}
-              className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-sm text-[#1B1B1B] hover:bg-gray-50 disabled:opacity-50"
-            >
-              <span className="w-5 text-center" aria-hidden="true">{item.icon}</span>
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── TargetsBar ────────────────────────────────────────────────────────────────
-// One compact row: hourly target per nutrient, and underneath what the plan
-// actually provides (coloured by how close it is to the target).
-function TargetsBar({ tiles }) {
-  return (
-    <div className="flex divide-x divide-gray-100 rounded-2xl border border-gray-100 bg-white">
-      {tiles.map(m => (
-        <div key={m.label} className="flex-1 min-w-0 px-2 py-2.5 text-center">
-          <p className="text-[10px] font-semibold uppercase tracking-[.06em] text-gray-400 truncate">{m.label}</p>
-          <p className="text-lg font-bold text-[#085041] leading-tight mt-0.5">
-            {m.value}<span className="text-xs font-normal text-[#0F6E56] ml-0.5">{m.unit}</span>
-          </p>
-          {m.coverage ? (
-            <span className={`inline-block mt-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full ${m.coverage.cls}`}
-                  title={m.coverage.title}>
-              {m.coverage.text}
-            </span>
-          ) : m.note ? (
-            <p className="mt-1 text-[10px] text-gray-400 leading-tight">{m.note}</p>
-          ) : null}
-          {m.modelNote && <p className="mt-1 text-[10px] text-gray-400 leading-tight">{m.modelNote}</p>}
-        </div>
-      ))}
-    </div>
-  )
-}
-
 // ── NutritionSummary ──────────────────────────────────────────────────────────
-
-function nutritionStatusClass(provided, target) {
-  if (!target) return 'bg-gray-50 text-gray-400'
-  const r = provided / target
-  // Over-target checks come before the under-target ones: ">= 0.75" alone
-  // would otherwise catch every value above 1.1 and call it "slightly under".
-  if (r >= 0.9 && r <= 1.1) return 'bg-green-50 text-green-600'
-  if (r > 1.3)               return 'bg-blue-100 text-blue-700'
-  if (r > 1.1)               return 'bg-blue-50 text-blue-500'
-  if (r >= 0.75)             return 'bg-amber-50 text-amber-600'
-  return 'bg-red-50 text-red-500'
-}
-
-function nutritionStatusLabel(provided, target, t) {
-  if (!target) return ''
-  const r = provided / target
-  if (r >= 0.9 && r <= 1.1) return t('nutrition.status.onTarget')
-  if (r > 1.3)               return t('nutrition.status.over')
-  if (r > 1.1)               return t('nutrition.status.slightlyOver')
-  if (r >= 0.75)             return t('nutrition.status.slightlyUnder')
-  return t('nutrition.status.under')
-}
 
 function NutritionSummary({ targets, provided, foundationTargets, addonCoverage, modelTargets = null, hideLabel = false }) {
   const { t } = useTranslation('results')
@@ -1035,7 +899,8 @@ function PlanDeliveryCard({ targets, selection, form, region = 'us', hideSave = 
           <>
             <p className="text-sm text-gray-500 mb-4">{t('email.intro')}</p>
             <form onSubmit={handleSendPlan} noValidate>
-              <div className="flex gap-2">
+              {/* Stacked: the card lives in a narrow column (desktop side bar, phones) */}
+              <div className="flex flex-col gap-2">
                 <input
                   type="email"
                   value={email}
@@ -1044,7 +909,7 @@ function PlanDeliveryCard({ targets, selection, form, region = 'us', hideSave = 
                   placeholder={t('email.placeholder')}
                   disabled={emailState === 'sending'}
                   className={[
-                    'flex-1 min-w-0 border-2 rounded-xl px-4 py-3 text-sm',
+                    'w-full min-w-0 border-2 rounded-xl px-4 py-3 text-sm',
                     'focus:outline-none focus:border-[#48C4B0]',
                     'disabled:opacity-50',
                     showError ? 'border-red-300' : 'border-gray-200',
@@ -1053,9 +918,9 @@ function PlanDeliveryCard({ targets, selection, form, region = 'us', hideSave = 
                 <button
                   type="submit"
                   disabled={emailState === 'sending'}
-                  className="min-h-[48px] px-5 bg-[#F64866] text-white rounded-xl text-sm
+                  className="w-full min-h-[48px] px-5 bg-[#F64866] text-white rounded-xl text-sm
                              font-semibold hover:bg-[#e03558] transition-colors
-                             disabled:opacity-50 whitespace-nowrap flex-shrink-0"
+                             disabled:opacity-50"
                 >
                   {emailState === 'sending'
                     ? t('email.sending')
@@ -2024,7 +1889,6 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
     ? (form.surface_type.charAt(0).toUpperCase() + form.surface_type.slice(1))
     : null
 
-  const [mobileTab, setMobileTab] = useState('timeline')
   const [sodiumCardDismissed, setSodiumCardDismissed] = useState(false)
   const htmlContent = useMemo(() => markdownToHtml(researchMarkdown), [])
 
@@ -2090,7 +1954,7 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
               )}
               {region === 'us' && vpCartURL && (
                 <a href={vpCartURL} target="_blank" rel="noopener noreferrer" onClick={onCartClick('variety_pack')}
-                  className="flex items-center justify-center w-full min-h-[44px] border-2 border-[#48C4B0] text-[#48C4B0] rounded-2xl text-sm font-semibold hover:bg-[#48C4B0] hover:text-white transition-colors">
+                  className="flex items-center justify-center w-full min-h-[44px] px-4 py-2 text-center leading-snug border-2 border-[#48C4B0] text-[#48C4B0] rounded-2xl text-sm font-semibold hover:bg-[#48C4B0] hover:text-white transition-colors">
                   {t('results:cta.varietyPack')}
                 </a>
               )}
@@ -2265,6 +2129,8 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
     </>
   )
 
+  const chipClass = 'bg-black/15 text-white rounded-full px-2.5 py-0.5 text-xs'
+
   const scienceTabContent = (
     <div
       className="prose prose-sm max-w-none text-sm"
@@ -2296,323 +2162,136 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
         />
       )}
 
-      {/* ── Desktop Nav bar ─────────────────────────────────────────────────── */}
-      <div className="hidden lg:block">
-        {isEmbedded ? null : <Nav />}
-      </div>
-
-      {/* ── Desktop teal hero header ─────────────────────────────────────────── */}
-      <div className="hidden lg:flex bg-[#48C4B0] px-5 py-3
-                      items-start justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-base font-bold text-white leading-tight">{heroTitle}</h1>
-          {planSummaryLine}
-          <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-            {(() => {
-              const km = form.custom_race_km > 0
-                ? form.custom_race_km
-                : RACE_DISTANCE_KM[targets.race_type] ?? null
-              return km && !String(heroTitle).includes(String(km)) ? (
-                <span className="bg-black/15 text-white rounded-full px-2.5 py-0.5 text-[10px] font-medium">
-                  {km} km
-                </span>
-              ) : null
-            })()}
-            <span className="bg-black/15 text-white rounded-full px-2.5 py-0.5 text-[10px]">
-              {form.goal_time ? t('header.target', { time: formatDuration(targets.total_duration_minutes) })
-                              : formatDuration(targets.total_duration_minutes)}
-            </span>
-            {conditionLabel && (
-              <span className="bg-black/15 text-white rounded-full px-2.5 py-0.5 text-[10px]">
-                {conditionLabel}
-              </span>
-            )}
-            {effortLabel && (
-              <span className="bg-black/15 text-white rounded-full px-2.5 py-0.5 text-[10px]">
-                {effortLabel}
-              </span>
-            )}
-            {form.race_date && daysUntilRace(form.race_date) > 0 && (
-              <span className="bg-white/20 text-white rounded-full px-2.5 py-0.5 text-[10px] font-semibold">
-                {new Date(form.race_date).toLocaleDateString(i18n.language === 'vi' ? 'vi-VN' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · {t('header.daysToGo', { count: daysUntilRace(form.race_date) })}
-              </span>
-            )}
-            {form.race_date && daysUntilRace(form.race_date) === 0 && (
-              <span className="bg-[#F64866] text-white rounded-full px-2.5 py-0.5 text-[10px] font-semibold">
-                {t('header.raceDay')}
-              </span>
-            )}
-            {form.training_mode && (
-              <span className="bg-amber-400/80 text-white rounded-full px-2.5 py-0.5 text-[10px] font-semibold">
-                {t('results:header.trainingRun')}
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5 flex-shrink-0 mt-0.5">
-          <SaveShareMenu
-            label={saveShareLabel}
-            items={saveShareItems(() => emailRef.current?.scrollIntoView({ behavior: 'smooth' }))}
-            buttonClassName="bg-white/20 hover:bg-white/30 border-none rounded-lg px-3 py-1.5 text-white text-xs font-medium transition-colors"
-          />
-          {regionType === 'international' ? (
-            <a href="https://www.getlecka.com" target="_blank" rel="noopener noreferrer"
-               className="bg-[#F64866] hover:bg-[#e03558] rounded-lg px-3 py-1.5 text-white text-xs font-semibold transition-colors">
-              {t('cta.findLeckaShort')}
-            </a>
-          ) : (
-            <a href={cartURL} target="_blank" rel="noopener noreferrer" onClick={onCartClick('header')}
-               className="bg-[#F64866] hover:bg-[#e03558] rounded-lg px-3 py-1.5 text-white text-xs font-semibold transition-colors">
-              {t('cta.buyPlanShort')}
-            </a>
-          )}
-        </div>
-      </div>
-
-      {/* ── Mobile view (<1024px) ───────────────────────────────────────────── */}
-      <div className="lg:hidden">
-        {/* Nav */}
-        {isEmbedded ? (
-          <div className="sticky top-0 z-10 bg-white border-b border-gray-100">
-            <div className="max-w-lg mx-auto px-5 py-3 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={onBack}
-                className="text-sm text-[#48C4B0] font-medium hover:underline min-h-[44px] flex items-center"
-              >
-                {t('common:nav.back')}
-              </button>
-              <img src="/Lecka-Logo-New%20Green%20Font.png" alt="Lecka" className="h-6" />
-              <LanguageSwitcher compact />
-            </div>
-          </div>
-        ) : (
-          <Nav />
-        )}
-
-        {/* Teal header */}
-        <div className="bg-[#48C4B0] px-5 pt-4 pb-4">
-          <h1 className="text-xl font-bold text-white">{heroTitle}</h1>
-          {planSummaryLine}
-          <p className="text-sm text-white/80 mt-1 flex flex-wrap items-center gap-1.5">
-            {(() => {
-              const km = form.custom_race_km > 0
-                ? form.custom_race_km
-                : RACE_DISTANCE_KM[targets.race_type] ?? null
-              return km && !String(heroTitle).includes(String(km)) ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-black/15 text-white text-xs">
-                  {km} km
-                </span>
-              ) : null
-            })()}
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-black/15 text-white text-xs">
-              {form.goal_time ? t('header.target', { time: formatDuration(targets.total_duration_minutes) }) : formatDuration(targets.total_duration_minutes)}
-            </span>
-            {conditionLabel && <span className="opacity-80">{conditionLabel}</span>}
-          </p>
-          <div className="mt-3">
-            <SaveShareMenu
-              align="left"
-              label={saveShareLabel}
-              items={saveShareItems(() => { setMobileTab('order'); setTimeout(() => emailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100) })}
-              buttonClassName="px-3.5 h-8 rounded-full bg-white/20 text-white text-xs font-medium hover:bg-white/30 transition-colors"
-            />
-          </div>
-        </div>
-
-        {/* Mobile targets (compact) */}
-        <div className="px-4 py-3 bg-white border-b border-gray-100">
-          {targetsBlock}
-        </div>
-
-        {/* Mobile tabs */}
-        <div className="sticky top-0 z-10 bg-white border-b border-gray-200 flex">
-          {[
-            { key: 'timeline', label: t('tabs.timeline') },
-            { key: 'products', label: t('tabs.products') },
-            { key: 'coach',    label: t('tabs.coachShort') },
-            { key: 'prefuel',  label: t('tabs.prefuelShort') },
-            { key: 'order',    label: t('tabs.order') },
-          ].map(tab => (
+      {/* ── Nav ─────────────────────────────────────────────────────────────── */}
+      {isEmbedded ? (
+        <div className="lg:hidden sticky top-0 z-10 bg-white border-b border-gray-100">
+          <div className="max-w-lg mx-auto px-5 py-3 flex items-center justify-between">
             <button
-              key={tab.key}
               type="button"
-              onClick={() => setMobileTab(tab.key)}
-              className={[
-                'flex-1 py-3 text-xs font-semibold border-b-2 -mb-px transition-colors',
-                mobileTab === tab.key
-                  ? 'border-[#48C4B0] text-[#1B1B1B]'
-                  : 'border-transparent text-gray-400',
-              ].join(' ')}
+              onClick={onBack}
+              className="text-sm text-[#48C4B0] font-medium hover:underline min-h-[44px] flex items-center"
             >
-              {tab.label}
+              {t('common:nav.back')}
             </button>
-          ))}
+            <img src="/Lecka-Logo-New%20Green%20Font.png" alt="Lecka" className="h-6" />
+            <LanguageSwitcher compact />
+          </div>
         </div>
+      ) : (
+        <Nav />
+      )}
 
-        {/* Mobile tab content */}
-        <div className="max-w-lg mx-auto px-5 py-6 space-y-8 pb-32">
-          {mobileTab === 'timeline' && timelineTabContent}
-          {mobileTab === 'products' && (
-            <div className="space-y-6">
-              <section>
-                <SectionLabel>
-                  {form.fuelling_style === 'gels_only'       ? t('section.yourGels')
-                   : form.fuelling_style === 'gels_and_bars'  ? t('section.yourGelsAndBars')
-                   : form.fuelling_style === 'drink_mix_base' ? t('section.yourGelsDrinkMix')
-                   : t('section.whatToTake')}
-                </SectionLabel>
-                <PlanProductEditor
-                  region={region}
-                  regionType={regionType}
-                  leckaSelection={leckaSelection}
-                  resolvedAddonItems={resolvedAddonItems}
-                  addonOverrides={addonOverrides}
-                  onAddonChange={handleAddonChange}
-                  manualQty={manualQty}
-                  setManualQty={setManualQty}
-                  targets={targets}
-                  provided={provided}
-                  catalog={allProductsCatalog}
-                />
-                <SodiumGapCard
-                  targets={targets}
-                  provided={provided}
-                  resolvedAddonItems={resolvedAddonItems}
-                  addonOverrides={addonOverrides}
-                  onAddonChange={handleAddonChange}
-                  dismissed={sodiumCardDismissed}
-                  onDismiss={() => setSodiumCardDismissed(true)}
-                />
-              </section>
-            </div>
-          )}
-          {mobileTab === 'prefuel' && (
-            <div className="space-y-6">
-              {prefuelTabContent}
-            </div>
-          )}
-          {mobileTab === 'coach' && (
-            <div className="space-y-6">
-              {!isPublicView && (
-                <CoachNotes
-                  coachCopy={proCoachCopy}
-                  watchOut={proWatchOut}
-                  loading={proCoachLoading}
-                  failed={proCoachFailed}
-                  onRetry={retryCoach}
-                  startExpanded
-                />
+      {/* ── Header: what race, the plan in one line, save & share ────────────── */}
+      <header className="bg-[#48C4B0]">
+        <div className="max-w-5xl mx-auto px-5 lg:px-6 py-4 lg:py-5 lg:flex lg:items-start lg:justify-between lg:gap-6">
+          <div className="min-w-0">
+            <h1 className="text-xl lg:text-2xl font-bold text-white leading-tight">{heroTitle}</h1>
+            {planSummaryLine}
+            <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+              {(() => {
+                const km = form.custom_race_km > 0
+                  ? form.custom_race_km
+                  : RACE_DISTANCE_KM[targets.race_type] ?? null
+                return km && !String(heroTitle).includes(String(km)) ? (
+                  <span className={chipClass}>{km} km</span>
+                ) : null
+              })()}
+              <span className={chipClass}>
+                {form.goal_time ? t('header.target', { time: formatDuration(targets.total_duration_minutes) })
+                                : formatDuration(targets.total_duration_minutes)}
+              </span>
+              {conditionLabel && <span className={chipClass}>{conditionLabel}</span>}
+              {effortLabel && <span className={chipClass}>{effortLabel}</span>}
+              {form.race_date && daysUntilRace(form.race_date) > 0 && (
+                <span className="bg-white/20 text-white rounded-full px-2.5 py-0.5 text-xs font-semibold">
+                  {new Date(form.race_date).toLocaleDateString(i18n.language === 'vi' ? 'vi-VN' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · {t('header.daysToGo', { count: daysUntilRace(form.race_date) })}
+                </span>
               )}
-              <details className="mt-4">
-                <summary className="text-xs font-semibold text-[#48C4B0] cursor-pointer list-none flex items-center gap-1">
-                  <span>{t('section.gutProtocol')}</span>
-                  <span className="text-gray-400">↓</span>
-                </summary>
-                <div className="mt-3">
-                  <GutTrainingTab targets={targets} form={form} leckaSelection={leckaSelection} />
-                </div>
-              </details>
+              {form.race_date && daysUntilRace(form.race_date) === 0 && (
+                <span className="bg-[#F64866] text-white rounded-full px-2.5 py-0.5 text-xs font-semibold">
+                  {t('header.raceDay')}
+                </span>
+              )}
+              {form.training_mode && (
+                <span className="bg-amber-400/80 text-white rounded-full px-2.5 py-0.5 text-xs font-semibold">
+                  {t('results:header.trainingRun')}
+                </span>
+              )}
             </div>
-          )}
-          {mobileTab === 'order' && (
-            <div className="space-y-6">
-              <section>
-                <SectionLabel>{t('section.getProducts')}</SectionLabel>
-                {orderSection}
-              </section>
-              <div ref={emailRef}>
-                <PlanDeliveryCard
-                  targets={targets}
-                  selection={effectiveSelection}
-                  form={form}
-                  region={region}
-                  hideSave={hideSave}
-                  resolvedAddonItems={resolvedAddonItems}
-                  planId={planId}
-                />
-              </div>
-            </div>
-          )}
+          </div>
+          <div className="mt-3 lg:mt-0 flex items-center gap-2 flex-shrink-0">
+            <SaveShareMenu
+              align="responsive"
+              label={saveShareLabel}
+              items={saveShareItems(() => emailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}
+              buttonClassName="px-3.5 h-9 rounded-full bg-white/20 text-white text-sm font-medium hover:bg-white/30 transition-colors"
+            />
+          </div>
+        </div>
+      </header>
+
+      {/* ── Body: one page, same order on every screen ─────────────────────── */}
+      <main className="max-w-5xl mx-auto px-4 lg:px-6 py-5 lg:py-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
+
+        <div className="space-y-6 min-w-0">
+          {/* 1. Targets + coverage */}
+          <section>{targetsBlock}</section>
+
+          <SodiumGapCard
+            targets={targets}
+            provided={provided}
+            resolvedAddonItems={resolvedAddonItems}
+            addonOverrides={addonOverrides}
+            onAddonChange={handleAddonChange}
+            dismissed={sodiumCardDismissed}
+            onDismiss={() => setSodiumCardDismissed(true)}
+          />
+
+          {/* 2. The plan itself */}
+          {timelineTabContent}
+
+          {/* 3. Everything else, one tap away */}
+          <div className="space-y-2">
+            <SectionLabel>{t('sections.more')}</SectionLabel>
+            <PlanSection title={t('sections.products.title')} hint={t('sections.products.hint')}>
+              <PlanProductEditor
+                region={region}
+                regionType={regionType}
+                leckaSelection={leckaSelection}
+                resolvedAddonItems={resolvedAddonItems}
+                addonOverrides={addonOverrides}
+                onAddonChange={handleAddonChange}
+                manualQty={manualQty}
+                setManualQty={setManualQty}
+                targets={targets}
+                provided={provided}
+                catalog={allProductsCatalog}
+              />
+            </PlanSection>
+            {!isPublicView && (
+              <PlanSection title={t('tab.coachNotes')} hint={t('sections.coach.hint')}>
+                {coachTabContent}
+              </PlanSection>
+            )}
+            <PlanSection title={t('tab.preFueling')} hint={t('sections.prefuel.hint')}>
+              {prefuelTabContent}
+            </PlanSection>
+            <PlanSection title={t('tab.gutTraining')} hint={t('sections.gut.hint')}>
+              <GutTrainingTab targets={targets} form={form} leckaSelection={leckaSelection} />
+            </PlanSection>
+            <PlanSection title={t('tab.science')} hint={t('sections.science.hint')}>
+              {scienceTabContent}
+            </PlanSection>
+          </div>
         </div>
 
-        {/* Mobile sticky bottom bar */}
-        <div className="fixed bottom-0 left-0 right-0 z-20 bg-white border-t border-gray-200 px-5 py-3">
-          {regionType === 'international' ? (
-            <a
-              href="https://www.getlecka.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center w-full min-h-[48px] bg-[#F64866] hover:bg-[#e03558] text-white rounded-2xl text-sm font-bold transition-colors"
-            >
-              {t('cta.findLeckaSite')}
-            </a>
-          ) : (
-            <a
-              href={cartURL}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={onCartClick('mobile_bar')}
-              className="flex items-center justify-center w-full min-h-[48px] bg-[#F64866] hover:bg-[#e03558] text-white rounded-2xl text-sm font-bold transition-colors"
-            >
-              {aggregated.length > 0
-                ? t('cta.buyPlanPrice', { price: formatPrice(subtotal, regionConfig.currency_symbol, regionConfig.decimals ?? 2) })
-                : t('cta.buyPlanShort')}
-            </a>
-          )}
-        </div>
-      </div>
-
-      {/* ── Desktop two-column layout (≥1024px) ─────────────────────────────── */}
-      <div className="hidden lg:grid" style={{ gridTemplateColumns: '1fr 2fr' }}>
-
-        {/* Left column */}
-        <PlanLeftColumn>
-          {/* Targets + what the plan covers, right above the products */}
-          <section>
-            {targetsBlock}
-          </section>
-
-          {/* What to take */}
-          <section>
-            <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-2">
-              {form.fuelling_style === 'gels_only'       ? t('section.yourGels')
-               : form.fuelling_style === 'gels_and_bars'  ? t('section.yourGelsAndBars')
-               : form.fuelling_style === 'drink_mix_base' ? t('section.yourGels')
-               : t('section.whatToTake')}
-            </p>
-            <PlanProductEditor
-              region={region}
-              regionType={regionType}
-              leckaSelection={leckaSelection}
-              resolvedAddonItems={resolvedAddonItems}
-              addonOverrides={addonOverrides}
-              onAddonChange={handleAddonChange}
-              manualQty={manualQty}
-              setManualQty={setManualQty}
-              targets={targets}
-              provided={provided}
-              catalog={allProductsCatalog}
-            />
-            <SodiumGapCard
-              targets={targets}
-              provided={provided}
-              resolvedAddonItems={resolvedAddonItems}
-              addonOverrides={addonOverrides}
-              onAddonChange={handleAddonChange}
-              dismissed={sodiumCardDismissed}
-              onDismiss={() => setSodiumCardDismissed(true)}
-            />
-          </section>
-
-          {/* Order card */}
+        {/* 4. Buy + email — a sticky side column on desktop, after the plan on mobile */}
+        <aside className="mt-8 lg:mt-0 space-y-6 lg:sticky lg:top-4 lg:self-start">
           <section>
             <SectionLabel>{t('section.getProducts')}</SectionLabel>
             {orderSection}
           </section>
-
-          {/* Email plan */}
-          <div ref={emailRef}>
+          <div ref={emailRef} className="scroll-mt-4">
             <PlanDeliveryCard
               targets={targets}
               selection={effectiveSelection}
@@ -2623,74 +2302,63 @@ export default function ResultsPage({ targets, foundationTargets, selection, add
               planId={planId}
             />
           </div>
+        </aside>
+      </main>
 
-
-          {/* Footer links */}
-          <div className="pt-4 border-t border-gray-100 space-y-2">
-            <p className="text-xs text-gray-400 text-center">
-              <a href="https://www.getlecka.com" target="_blank" rel="noopener noreferrer" className="hover:text-[#48C4B0]">getlecka.com</a>
-              {' '}·{' '}
-              <a href="mailto:info@getlecka.com" className="hover:text-[#48C4B0]">info@getlecka.com</a>
-            </p>
-            <div className="flex flex-wrap justify-center gap-x-3 gap-y-1">
-              {[
-                { label: 'US', href: 'https://www.getlecka.com' },
-                { label: 'VN', href: 'https://www.getlecka.vn' },
-                { label: 'DE', href: 'https://www.getlecka.de' },
-                { label: 'DK', href: 'https://www.getlecka.dk' },
-                { label: 'CH', href: 'https://www.getlecka.ch' },
-                { label: 'SG', href: 'https://www.rdrc.sg/collections/lecka' },
-                { label: 'HK', href: 'https://foodisdom.is/collections/lecka' },
-              ].map(({ label, href }) => (
-                <a key={label} href={href} target="_blank" rel="noopener noreferrer"
-                  className="text-xs text-gray-400 hover:text-[#48C4B0] transition-colors">
-                  {label}
-                </a>
-              ))}
-            </div>
+      {/* ── Footer ──────────────────────────────────────────────────────────── */}
+      <footer className="border-t border-gray-100 mt-4">
+        <div className="max-w-5xl mx-auto px-5 lg:px-6 pt-6 pb-28 lg:pb-8 space-y-3">
+          <p className="text-xs text-gray-400 text-center">
+            <a href="https://www.getlecka.com" target="_blank" rel="noopener noreferrer" className="hover:text-[#48C4B0]">getlecka.com</a>
+            {' '}·{' '}
+            <a href="mailto:info@getlecka.com" className="hover:text-[#48C4B0]">info@getlecka.com</a>
+          </p>
+          <div className="flex flex-wrap justify-center gap-x-3 gap-y-1">
+            {[
+              { label: 'US', href: 'https://www.getlecka.com' },
+              { label: 'VN', href: 'https://www.getlecka.vn' },
+              { label: 'DE', href: 'https://www.getlecka.de' },
+              { label: 'DK', href: 'https://www.getlecka.dk' },
+              { label: 'CH', href: 'https://www.getlecka.ch' },
+              { label: 'SG', href: 'https://www.rdrc.sg/collections/lecka' },
+              { label: 'HK', href: 'https://foodisdom.is/collections/lecka' },
+            ].map(({ label, href }) => (
+              <a key={label} href={href} target="_blank" rel="noopener noreferrer"
+                className="text-xs text-gray-400 hover:text-[#48C4B0] transition-colors">
+                {label}
+              </a>
+            ))}
           </div>
+          <div className="max-w-sm mx-auto">
+            <ClaudeBanner />
+          </div>
+        </div>
+      </footer>
 
-          <ClaudeBanner />
-        </PlanLeftColumn>
-
-        {/* Right column with tabs */}
-        <PlanRightColumn
-          defaultTab="timeline"
-          tabs={[
-            {
-              key: 'timeline',
-              label: t('tab.timeline'),
-              content: timelineTabContent,
-            },
-            {
-              key: 'coach',
-              label: t('tab.coachNotes'),
-              content: coachTabContent,
-            },
-            {
-              key: 'prefuel',
-              label: t('tab.preFueling'),
-              content: prefuelTabContent,
-            },
-            {
-              key: 'gut',
-              label: t('tab.gutTraining'),
-              content: (
-                <GutTrainingTab
-                  targets={targets}
-                  form={form}
-                  leckaSelection={leckaSelection}
-                />
-              ),
-            },
-            {
-              key: 'science',
-              label: t('tab.science'),
-              content: scienceTabContent,
-            },
-          ]}
-        />
-
+      {/* ── Mobile sticky Buy bar ───────────────────────────────────────────── */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-20 bg-white border-t border-gray-200 px-5 py-3">
+        {regionType === 'international' ? (
+          <a
+            href="https://www.getlecka.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center w-full min-h-[48px] bg-[#F64866] hover:bg-[#e03558] text-white rounded-2xl text-sm font-bold transition-colors"
+          >
+            {t('cta.findLeckaSite')}
+          </a>
+        ) : (
+          <a
+            href={cartURL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={onCartClick('mobile_bar')}
+            className="flex items-center justify-center w-full min-h-[48px] bg-[#F64866] hover:bg-[#e03558] text-white rounded-2xl text-sm font-bold transition-colors"
+          >
+            {aggregated.length > 0
+              ? t('cta.buyPlanPrice', { price: formatPrice(subtotal, regionConfig.currency_symbol, regionConfig.decimals ?? 2) })
+              : t('cta.buyPlanShort')}
+          </a>
+        )}
       </div>
     </div>
   )
