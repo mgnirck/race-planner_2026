@@ -250,7 +250,7 @@
   "tiles.sodiumPerHour": "natri / giờ",
   "tiles.fluidPerHour": "nước / giờ",
   "summary.before": "{{items}} trước khi xuất phát",
-  "summary.during": "{{items}} trong khi đua",
+  "summary.during": "{{items}} trong suốt cuộc đua",
   "summary.every": "khoảng {{min}} phút một lần",
   "summary.drink": "uống {{ml}} ml mỗi giờ",
   "summary.gel_other": "{{count}} gel",
