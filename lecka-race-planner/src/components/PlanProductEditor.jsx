@@ -15,21 +15,22 @@ export const ADDON_CATALOG = [
   { id: 'hammer-endurolytes-extreme',  display_name: 'Hammer Endurolytes Extreme',      brand: 'Hammer',    type: 'capsule', category: 'electrolyte', carbs_per_unit: 0, sodium_per_unit: 110, caffeine_mg: 0, note: 'electrolyte capsule' },
 ]
 
-function formatTimingLabel(minutes) {
-  if (minutes < 0) return `T-${Math.abs(minutes)} min`
+function formatTimingLabel(minutes, t) {
+  const min = n => t('common:ui.pedMin', { n, defaultValue: `${n} min` })
+  if (minutes < 0) return `T-${min(Math.abs(minutes))}`
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
   if (h > 0 && m > 0) return `${h}h ${m}m`
   if (h > 0) return `${h}h`
-  return `${minutes} min`
+  return min(minutes)
 }
 
 function timingSummary(leckaSelection, productId, t) {
   const item = leckaSelection.find(i => i.product.id === productId)
   if (!item || !item.timing_minutes || item.timing_minutes.length === 0) return ''
   const times = [...item.timing_minutes].sort((a, b) => a - b)
-  if (times.length === 1) return t('results:timeline.atTime', { time: formatTimingLabel(times[0]) })
-  return times.map(formatTimingLabel).join(' · ')
+  if (times.length === 1) return t('results:timeline.atTime', { time: formatTimingLabel(times[0], t) })
+  return times.map(m => formatTimingLabel(m, t)).join(' · ')
 }
 
 function ProductIcon({ product }) {
@@ -323,7 +324,7 @@ export default function PlanProductEditor({
                 </div>
                 <div>
                   <p className="text-xs font-semibold text-[#1B1B1B]">{p.display_name}</p>
-                  <p className="text-[10px] text-gray-400">{t('form:product.carbs', { value: p.carbs_per_unit })} · {p.note}</p>
+                  <p className="text-[10px] text-gray-400">{t('form:product.carbs', { value: p.carbs_per_unit })} · {t(`common:ui.pedNote.${p.note}`, { defaultValue: p.note })}</p>
                 </div>
               </button>
             ))}
